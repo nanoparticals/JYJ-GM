@@ -76,7 +76,7 @@ python main.py --config examples/compare.yaml --out runs/compare
 
 ## 换成自己的体系
 
-复制 [config.yaml](config.yaml) 为 `my.yaml`，按下表修改已有字段，保存后运行 `python main.py --config my.yaml --out runs/custom`。命令行参数优先于 YAML。
+将 [config.yaml](config.yaml) 复制为项目根目录的 `my.yaml`，按下表修改已有字段。Git 默认忽略这份本地配置。
 
 | 要改什么 | 配置字段 | 示例 |
 | --- | --- | --- |
@@ -85,6 +85,12 @@ python main.py --config examples/compare.yaml --out runs/compare
 | 搜索方法 | `search.algorithms` | `[GA, PSO]` 让两种算法共享起点 |
 | 种群和轮数 | `search.population_size`、`search.epochs` | 先用 `6` 和 `2` 检查配置 |
 | 力收敛阈值 | `relax.fmax` | `0.05`，单位 eV/Å |
+
+保存后运行以下命令。命令行参数优先于 YAML。
+
+```bash
+python main.py --config my.yaml --out runs/custom
+```
 
 更换元素时请确认计算器支持该体系。参见 [Ag₂Au₂ 单层金表面示例](examples/ase_tutorial.yaml)和[本地 MACE 配置](docs/results.md#使用本地-mace-模型)。
 
@@ -107,7 +113,10 @@ python main.py --config examples/compare.yaml --out runs/compare
 | [requirements.txt](requirements.txt) | 列出 CPU 算例的依赖 |
 | [pyproject.toml](pyproject.toml) | 配置 pytest 和 Ruff |
 | [.github/workflows/tests.yml](.github/workflows/tests.yml) | 自动运行测试和 EMT 复核 |
+| [.gitignore](.gitignore) | 排除本地配置、模型和计算结果 |
+| [.gitattributes](.gitattributes) | 设置文本换行和二进制文件规则 |
+| [LICENSE](LICENSE) | 列出 MIT 许可条款 |
 
 如需在本地运行测试，先执行 `python -m pip install pytest`，再执行 `python -m pytest -q`。
 
-[从 ASE-GA 教程读代码](docs/walkthrough.md) · [结果文件说明](docs/results.md) · [MIT 许可证](LICENSE)
+[从 ASE-GA 教程读代码](docs/walkthrough.md) · [算法与参数](docs/algorithms.md) · [结果文件说明](docs/results.md)
