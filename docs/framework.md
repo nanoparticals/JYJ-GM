@@ -4,7 +4,7 @@
 
 **全局算法决定从哪里开始，BFGS 调整原子位置，势能模型计算能量和力。** JYJ-GM 把三者接在一起，用弛豫后的总能量评价每个起点。十种算法通过同一个目标函数比较候选结构。
 
-[运行算例](#运行算例) · [表示结构](#表示结构) · [评价候选](#评价候选) · [切换算法](#切换算法) · [读取结果](#读取结果) · [扩展算法](#扩展算法)
+[运行算例](#运行算例) · [表示结构](#表示结构) · [评价候选](#评价候选) · [复算 NEP](#用-nep-复算能量和力) · [切换算法](#切换算法) · [读取结果](#读取结果) · [扩展算法](#扩展算法)
 
 ## 运行算例
 
@@ -35,6 +35,7 @@ flowchart TD
 | 命令行如何覆盖配置 | [main.py](../main.py) → [load_config](../src/config.py) | 依次合并默认配置、算例 YAML 和命令行选项 |
 | 初始结构怎样生成 | [Surface](../src/surface.py) → [prepare_initial](../src/search.py) | `initial.traj` 与 `initial_relaxed.traj` 按帧对应 |
 | 如何选择优化器 | [ALGORITHMS 与 build_optimizer](../src/algorithms/__init__.py) | 算法简称、上游类和参数 |
+| 哪个势能模型提供能量和力 | [get_calculator](../src/calculators.py) | `calculator.name` 与本地权重路径 `calculator.model_path` |
 | 一个坐标向量怎样得到分数 | [SurfaceProblem.obj_func](../src/search.py) → [Evaluator.relax](../src/evaluator.py) | 弛豫后的总能量，单位 eV |
 | 哪个结构成为历史最优 | [RunLog.record 与 checkpoint](../src/results.py) | 每次评价更新记录，每轮保存最优结构和统计量 |
 
@@ -67,7 +68,7 @@ sequenceDiagram
     participant O as 全局优化器
     participant P as SurfaceProblem
     participant E as 评价器与 BFGS
-    participant C as EMT 或 MACE
+    participant C as ASE 计算器
     O->>P: 提交起始坐标 x
     alt 已有缓存
         P-->>O: 复用评分
@@ -87,11 +88,49 @@ sequenceDiagram
     end
 ```
 
-- **势能模型**由 `calculator.name` 选择。默认的 [EMT](https://docs.ase-lib.org/_modules/ase/calculators/emt.html) 使用有效介质理论势。选择 [MACE](https://mace-docs.readthedocs.io/en/latest/guide/ase.html) 时，`calculator.model_path` 指向本地权重文件，具体模型由该文件决定。
+- **势能模型**由 `calculator.name` 选择。默认的 [EMT](https://docs.ase-lib.org/_modules/ase/calculators/emt.html) 使用有效介质理论势。[NEP](https://calorine.materialsmodeling.org/get_started/ase_calculators.html) 和 [MACE](https://mace-docs.readthedocs.io/en/latest/guide/ase.html) 从 `calculator.model_path` 加载本地模型。
 - **局部弛豫**使用 [ASE 的 BFGS](https://docs.ase-lib.org/ase/optimize.html#bfgs)，根据每一步的原子受力调整位置。默认以自由原子的最大力低于 `0.05 eV/Å` 为收敛条件，`relax.steps` 控制单次弛豫的步数预算。
 - **评价与记录**由 [Evaluator.relax](../src/evaluator.py) 和 [RunLog.record](../src/results.py) 协作完成。几何合格且收敛的结构参与最低能量比较。其余候选向优化器返回内部罚值，评价表记录实际测量值和状态。
 
 [SurfaceProblem](../src/search.py) 用起始向量的字节内容作为缓存键。每种算法启动时，缓存已经包含共享起点的评分。算法再次提出相同向量时，直接复用该评分。两个不同的起点即使最终弛豫到同一构型，也分别计为两次评价。
+
+## 用 NEP 复算能量和力
+
+按 [README](../README.md#nep-机器学习势) 准备模型并运行 [examples/nep.yaml](../examples/nep.yaml)。配置中的 `name: "nep"` 选择 Calorine 的 `CPUNEP`。程序先检查模型是否能计算能量和力、是否覆盖全部元素，再把计算器绑定到候选结构的 `atoms.calc`。所有算法共享同一份权重。
+
+默认算例采用 [Song 等人发表的 UNEP-v1](https://doi.org/10.1038/s41467-024-54554-x)，包含 Au、Pt 等 16 种金属。这个势的径向截断为 6 Å。CPUNEP 使用周期晶胞，示例在基底上下各留 10 Å 真空，隔开表面法向的周期镜像。
+
+下面的代码从 `run.json` 读取模型路径，校验权重后，在同一组坐标上重新计算 HS 最优结构的总能量和原子力。使用其他算法时，把 `HS` 换成对应简称。
+
+```python
+import json
+from hashlib import sha256
+from pathlib import Path
+
+import numpy as np
+from ase.io import read
+from calorine.calculators import CPUNEP
+
+root = Path("runs/nep")
+run = json.loads((root / "run.json").read_text(encoding="utf-8"))
+model = Path(run["config"]["calculator"]["model_path"]).expanduser()
+assert sha256(model.read_bytes()).hexdigest() == run["model_sha256"]
+
+best = read(root / "HS/best.traj")
+energy = best.get_potential_energy()
+forces = best.get_forces(apply_constraint=False)  # 连同固定层的原始力一起复核
+best.calc = CPUNEP(str(model))
+np.testing.assert_allclose(best.get_potential_energy(), energy, atol=1e-9, rtol=0)
+np.testing.assert_allclose(best.get_forces(apply_constraint=False), forces, atol=1e-9, rtol=0)
+print("总能量 (eV)", energy)
+print("自由原子最大力 (eV/Å)", np.linalg.norm(best.get_forces(), axis=1).max())
+```
+
+要用 NEP 重新评价前面 EMT 示例的起点，可运行下列命令。程序会读取原始坐标，使用 NEP 重新弛豫，并在新的输出目录中计算该模型对应的第 0 轮能量。
+
+```bash
+python main.py --config examples/nep.yaml --initial runs/manual/initial.traj --algorithms HS GA --max-relaxations 12 --out runs/nep-replay
+```
 
 ## 切换算法
 

@@ -5,7 +5,7 @@
 
 用 ASE 在金属表面搜索低能吸附构型。默认算例把两个 Au 原子和两个 Pt 原子放在 Au(111) 上，固定底层，用和声搜索（HS）提出新位置，再用 EMT 和 BFGS 弛豫。普通 CPU 即可运行。
 
-**[算法框架手册](docs/framework.md)** · [十种算法与参数](docs/algorithms.md) · [单算法配置](examples/configs/) · [十算法对比配置](examples/compare.yaml)
+**[算法框架手册](docs/framework.md)** · [加载 NEP 模型](#nep-机器学习势) · [十种算法与参数](docs/algorithms.md) · [单算法配置](examples/configs/) · [十算法对比配置](examples/compare.yaml)
 
 十种算法共用一套接口。HS 使用 [HASGO 的 DevHS](src/algorithms/hasgo/)，其余九种沿用 [HASGO 的加载方式](https://github.com/Fil-end/HASGO/blob/5ba3522dd0f90725a2b005188e21721b6360f0e4/hasgo/main.py#L39-L85)，直接调用 MEALPY。
 
@@ -96,7 +96,41 @@ python main.py --config my.yaml --out runs/custom
 
 默认值见 [config.yaml](config.yaml)，命令行优先于算例文件。直接运行 `python main.py` 会搜索 3 轮 HS，结果写入 `runs/search/`。另有[单层金表面算例](examples/ase_tutorial.yaml)，采用 [ASE-GA 教程](https://dtu-energy.github.io/ase-ga/tutorials/ga_optimize.html)的体系和初始结构生成方法。
 
-使用 MACE 时，安装 PyTorch 和 `mace-torch`，在 `my.yaml` 中填写本地模型路径和计算设备。
+## 5. 选择能量计算器
+
+十种算法共用一个 ASE 计算器。默认的 `name: emt` 使用 ASE 自带的 EMT 势。切换势能模型后，BFGS 使用新模型给出的力弛豫结构，搜索算法按弛豫后的总能量排序。
+
+### NEP 机器学习势
+
+在 [examples/nep.yaml](examples/nep.yaml) 中用 `name` 选择 NEP，用 `model_path` 指定模型文件。
+
+```yaml
+calculator:
+  name: "nep"
+  model_path: "models/nep.txt"
+```
+
+已有 NEP4 势文件时，将 `model_path` 换成你的路径。支持绝对路径、`~/` 和相对于运行目录的路径。模型应覆盖基底和吸附物的全部元素。要将 NEP 设为默认计算器，在 [config.yaml](config.yaml) 中修改这两项，安装依赖后直接执行 `python main.py`。
+
+```bash
+# 安装基础依赖和 Calorine 的 ASE 计算器
+python -m pip install -r requirements-nep.txt
+
+# 使用自己的模型时跳过这一步。示例权重覆盖 Au 和 Pt
+python examples/download_nep.py
+
+# 默认运行 HS，最低能量结构写入 runs/nep/HS/best.traj
+python main.py --config examples/nep.yaml
+
+# 使用相同的 NEP 模型比较十种算法
+python main.py --config examples/nep.yaml --all --epochs 20 --max-relaxations 30 --out runs/nep-all
+```
+
+示例使用 [GPUMD 的 UNEP-v1](https://github.com/brucefan1983/GPUMD/blob/v5.9.1/potentials/nep/Song-2024-UNEP-v1-AgAlAuCrCuMgMoNiPbPdPtTaTiVWZr.txt) 和 [Calorine 的 CPUNEP](https://calorine.materialsmodeling.org/get_started/ase_calculators.html)。下载脚本核对 SHA-256 后将权重保存到 `models/nep.txt`，保留已有文件。复算方法见[手册中的 NEP 示例](docs/framework.md#用-nep-复算能量和力)。
+
+### MACE 机器学习势
+
+安装 PyTorch 和 `mace-torch`，在 `my.yaml` 中填写本地模型路径和计算设备。
 
 ```yaml
 calculator:
@@ -106,14 +140,14 @@ calculator:
   dtype: float64
 ```
 
-## 5. 读取输出
+## 6. 读取输出
 
 单算法和多算法使用相同的目录结构。下表以 `runs/quick/` 为起点，其他算法把 `HS/` 换成相应简称。
 
 | 路径 | 内容 |
 | --- | --- |
 | `summary.csv`、`convergence.png` | 逐算法汇总，按轮数和弛豫次数绘制的收敛曲线 |
-| `run.json` | 生效的参数、上游类名和依赖版本 |
+| `run.json` | 生效的参数、上游类名、软件版本和 NEP 权重的 SHA-256 |
 | `initial.traj`、`initial_relaxed.traj` | 逐帧对应的弛豫前后起点 |
 | `initial.csv` | 起点的能量、最大力和筛选状态 |
 | `HS/best.traj`、`HS/best.extxyz` | 最低能量结构，前者保留 ASE 约束和力 |
@@ -129,11 +163,13 @@ calculator:
 | [src/algorithms/](src/algorithms/) | 注册十种算法，统一构造优化器 |
 | [src/config.py](src/config.py) | 合并与校验参数 |
 | [src/surface.py](src/surface.py) | 构建表面、生成起点、转换坐标 |
+| [src/calculators.py](src/calculators.py) | 加载 EMT、NEP 和 MACE 计算器 |
 | [src/evaluator.py](src/evaluator.py) | 弛豫结构并检查收敛 |
 | [src/search.py](src/search.py) | 共享起点、调用优化器、控制预算 |
 | [src/results.py](src/results.py) | 记录能量、轨迹和收敛曲线 |
 | [examples/](examples/) · [docs/](docs/) | 可运行算例、复核脚本与算法说明 |
 | [tests/](tests/) · [.github/workflows/](.github/workflows/) | 本地测试与持续集成 |
-| [requirements.txt](requirements.txt) · [pyproject.toml](pyproject.toml) | 运行依赖与开发工具配置 |
+| [requirements.txt](requirements.txt) · [requirements-nep.txt](requirements-nep.txt) | 基础安装与 NEP 安装 |
+| [pyproject.toml](pyproject.toml) | 测试与代码格式配置 |
 
 本地测试可运行 `python -m pip install pytest` 和 `python -m pytest -q`。项目采用 [MIT 许可](LICENSE)，上游文件的署名和许可见 [HASGO 源码说明](src/algorithms/hasgo/README.md)。
