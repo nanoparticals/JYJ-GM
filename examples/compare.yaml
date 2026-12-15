@@ -1,9 +1,11 @@
 # python main.py --config examples/compare.yaml
-# 其余设置沿用根目录 config.yaml，比较结果见 runs/compare/summary.csv。
+# 在根目录 config.yaml 的 parameters 中调整各算法参数，体系和计算器也沿用该文件。
+# 每种算法使用相同的起始结构和随机种子，比较结果见 runs/compare/summary.csv。
 search:
   algorithms: [HS, BBO, GA, GWO, WOA, IGWO, PSO, MVO, ABC, ACOR]
   population: 10
   epochs: 20
+  seed: 12345
   max_relaxations: 30
 output:
   directory: runs/compare
