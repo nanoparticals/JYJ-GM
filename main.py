@@ -5,8 +5,8 @@ from pathlib import Path
 
 import yaml
 
-from algorithms import ALGORITHMS
 from ga_evolution import run_search
+from src.algorithms import ALGORITHMS
 from utils.settings import load_config
 
 

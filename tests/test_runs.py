@@ -11,9 +11,9 @@ from ase.calculators.emt import EMT
 from ase.io import read
 from ase_ga import get_raw_score
 
-from algorithms import ALGORITHMS
 from ga_evolution import run_ga_evolution, run_search
 from main import main
+from src.algorithms import ALGORITHMS
 from struct_gen import generate_initial_population
 
 

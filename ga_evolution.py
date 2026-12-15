@@ -5,8 +5,8 @@ from pathlib import Path
 
 from threadpoolctl import threadpool_limits
 
-from algorithms import ALGORITHMS
 from evaluator import Candidate, Evaluator, relax_one
+from src.algorithms import ALGORITHMS
 from struct_gen import Surface
 from utils import output
 from utils.history import SearchHistory, Trial

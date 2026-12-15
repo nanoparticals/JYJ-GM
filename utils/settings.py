@@ -96,7 +96,7 @@ def normalize_config(raw: dict, *, search_overrides=None) -> dict:
 
 
 def validate_config(cfg: dict) -> None:
-    from algorithms import ALGORITHMS
+    from src.algorithms import ALGORITHMS
 
     search = cfg["search"]
     names = search["algorithms"]

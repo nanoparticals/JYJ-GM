@@ -4,13 +4,13 @@ import numpy as np
 import pytest
 from ase.calculators.singlepoint import SinglePointCalculator
 
-from algorithms import ALGORITHMS
-from algorithms.abc import BeeColony
-from algorithms.bbo import Biogeography
-from algorithms.ga import GeneticAlgorithm
-from algorithms.gwo import GreyWolf, ImprovedGreyWolf
-from algorithms.pso import LearningPSO
 from evaluator import Candidate
+from src.algorithms import ALGORITHMS
+from src.algorithms.abc import BeeColony
+from src.algorithms.bbo import Biogeography
+from src.algorithms.ga import GeneticAlgorithm
+from src.algorithms.gwo import GreyWolf, ImprovedGreyWolf
+from src.algorithms.pso import LearningPSO
 from struct_gen import Surface
 
 EXPECTED = ("HS", "BBO", "GA", "GWO", "WOA", "IGWO", "PSO", "MVO", "ABC", "ACOR")
