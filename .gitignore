@@ -1,6 +1,8 @@
+# 开发环境和 README 示例中的本地配置
 .venv/
 .env
 .env.*
+/my.yaml
 .DS_Store
 .idea/
 .vscode/
@@ -11,6 +13,8 @@ __pycache__/
 *.egg-info/
 /build/
 /dist/
+
+# 本地模型与压缩包
 *.model
 *.pt
 *.pth
