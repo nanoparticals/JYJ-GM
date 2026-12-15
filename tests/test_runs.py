@@ -2,6 +2,8 @@
 
 import csv
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +22,21 @@ from struct_gen import generate_initial_population
 def rows(path):
     with path.open(encoding="utf-8") as stream:
         return list(csv.DictReader(stream))
+
+
+def test_list_algorithms_without_project_on_pythonpath(tmp_path):
+    """从仓库外启动脚本，确认算法导入不依赖 pytest 的搜索路径或本地环境变量。"""
+    script = Path(__file__).resolve().parents[1] / "main.py"
+    result = subprocess.run(
+        [sys.executable, "-E", str(script), "--list-algorithms"],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    listed = dict(line.split() for line in result.stdout.splitlines())
+    assert listed == {name: cls.__name__ for name, cls in ALGORITHMS.items()}
+    assert not list(tmp_path.iterdir())
 
 
 def test_all_algorithms_on_emt(cfg, tmp_path):
