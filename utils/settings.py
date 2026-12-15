@@ -39,6 +39,7 @@ REQUIRED = {
 
 
 def load_config(path="config.yaml", *, search_overrides=None) -> dict:
+    """读取 YAML，用调用方显式传入的搜索参数覆盖同名设置，再校验配置。"""
     with Path(path).open(encoding="utf-8") as stream:
         return normalize_config(yaml.safe_load(stream), search_overrides=search_overrides)
 
@@ -101,7 +102,9 @@ def validate_config(cfg: dict) -> None:
     search = cfg["search"]
     names = search["algorithms"]
     if not names or len(set(names)) != len(names) or set(names) - ALGORITHMS.keys():
-        raise ValueError(f"算法名不能为空、重复或未知，可选 {', '.join(ALGORITHMS)}")
+        raise ValueError(
+            f"请检查 search.algorithms 中的空值、重复或未知算法名，可选 {', '.join(ALGORITHMS)}"
+        )
     _check_parameters(cfg)
     _check_surface(cfg)
     _check_calculator_and_paths(cfg)
