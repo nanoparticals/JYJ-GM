@@ -1,63 +1,70 @@
-"""评价器使用真实 ASE EMT 势能，检查收敛策略、快照和无效提案。"""
+"""使用真实 EMT 检查力收敛、快照、缓存和 BFGS 计数。"""
 
 import numpy as np
 import pytest
 from ase.calculators.singlepoint import SinglePointCalculator
-from ase_ga import get_raw_score
 
-from evaluator import Evaluator, get_calculator
-from struct_gen import Surface
-from utils.history import SearchHistory
+from src.evaluator import Evaluation, Evaluator, get_calculator
+from src.results import RunLog
+from src.search import PENALTY, SurfaceProblem
+from src.surface import Surface
 
 
 def test_strict_convergence_and_saved_forces(cfg):
-    cfg["relax"].update(max_step=1, fmax=1e-8)
-    surface = Surface(cfg)
-    first = surface.random_candidate()
+    surface = Surface(cfg["surface"], 42)
+    start = surface.random_candidate()
+    x = surface.encode(start)
     evaluator = Evaluator(surface, cfg)
-    x = surface.encode(first)
-    strict = evaluator.evaluate(first, x, "test", "init")
-    assert strict.candidate is None and strict.status == "not_converged"
-    assert strict.steps == 1 and not strict.converged
-    assert first.calc is None
-
-    cfg["relax"]["require_converged"] = False
-    trial = evaluator.evaluate(first, x, "test", "init")
-    assert trial.candidate is not None and trial.converged is False
-    atoms = trial.candidate.atoms
+    trial = evaluator.relax(start, x)
+    atoms = trial.atoms
     assert isinstance(atoms.calc, SinglePointCalculator)
-    assert atoms.get_potential_energy() == -get_raw_score(atoms)
-    np.testing.assert_array_equal(atoms.positions[:16], first.positions[:16])
+    assert start.calc is None
+    assert trial.fmax == pytest.approx(np.linalg.norm(atoms.get_forces(), axis=1).max())
+    assert trial.fmax <= cfg["relax"]["fmax"]
+    np.testing.assert_array_equal(atoms.positions[:16], start.positions[:16])
     assert np.linalg.norm(atoms.get_forces()[:16]) == 0
     assert np.linalg.norm(atoms.get_forces(apply_constraint=False)[:16]) > 0
-    assert trial.fmax == pytest.approx(np.linalg.norm(atoms.get_forces(), axis=1).max())
-    other = surface.random_candidate()
-    evaluator.evaluate(other, surface.encode(other), "next", "init")
+    np.testing.assert_allclose(
+        surface.decode(np.array(atoms.info["proposal"])).positions, start.positions
+    )
+
+    evaluator.steps = 1
+    failed = evaluator.relax(start, x)
+    assert failed.status == "not_converged" and failed.atoms is None and failed.steps == 1
     assert atoms.get_potential_energy() == trial.energy
 
 
-def test_rejected_or_cached_proposal_does_not_launch_bfgs(cfg, monkeypatch):
-    surface = Surface(cfg)
+def test_budget_excludes_cached_and_rejected_geometry(cfg, tmp_path, monkeypatch):
+    surface = Surface(cfg["surface"], 42)
     evaluator = Evaluator(surface, cfg)
-    a = surface.random_candidate()
-    initial = evaluator.evaluate(a, surface.encode(a), "init", "init").candidate
-    history = SearchHistory("HS", evaluator, [initial])
-    monkeypatch.setattr("evaluator.relax_one", lambda *args: pytest.fail("重复弛豫"))
-    assert history.evaluate(initial.x, "same") is initial
-    assert history.evaluate(np.zeros(12), "collision") is None
-    assert history.evaluate(np.full(12, np.nan), "bad") is None
-    assert history.evaluate(None, "failed") is None
-    row = history.finish_epoch()
-    assert (row["proposals"], row["cached"], row["rejected"], row["relaxations"]) == (4, 1, 3, 0)
-    assert len(history.candidates) == 1
-    assert row["best_E"] == initial.energy
+    first = surface.random_candidate()
+    initial = [evaluator.relax(first, surface.encode(first)).atoms]
+    log = RunLog(tmp_path, "GA", initial)
+    problem = SurfaceProblem(evaluator, initial, log, limit=1)
+    start = problem.starts[0]
+    assert problem.obj_func(start) == initial[0].get_potential_energy()
+    assert problem.obj_func(np.zeros_like(start)) == PENALTY
+    assert problem.obj_func(np.full_like(start, np.nan)) == PENALTY
+    assert log.relaxations == log.accepted == 0 and log.rejected == 2
+
+    # 给出一个能量更低却没有收敛的结构，仍需消耗预算，且不能取代最优结构。
+    failure = Evaluation("not_converged", steps=5, energy=-100, fmax=2.5)
+    monkeypatch.setattr(evaluator, "relax", lambda *args: failure)
+    assert problem.obj_func(start * 0.8) == PENALTY
+    assert problem.exhausted and log.relaxations == 1
+    monkeypatch.setattr(evaluator, "relax", lambda *args: pytest.fail("超出预算"))
+    assert problem.obj_func(start * 0.9) == PENALTY
+    assert log.best is initial[0] and log.rejected == 3
+    assert not (log.path / "candidates.traj").exists()
+    assert "1e+30" not in (log.path / "evaluations.csv").read_text()
 
 
 def test_unknown_potential_and_absent_mace_weights_fail_clearly(cfg):
-    with pytest.raises(ValueError, match="计算器"):
-        get_calculator({"name": "unknown"})
-    with pytest.raises(FileNotFoundError, match="model_path"):
-        get_calculator({"name": "mace"})
-    cfg["adsorb"]["species"] = [14, 14]
+    surface = Surface(cfg["surface"], 0)
+    with pytest.raises(ValueError, match="calculator.name"):
+        get_calculator({"name": "unknown"}, surface)
+    with pytest.raises(ValueError, match="model_path"):
+        get_calculator({"name": "mace", "model_path": None}, surface)
+    cfg["surface"]["adsorbates"] = ["Si", "Si"]
     with pytest.raises(ValueError, match="EMT"):
-        Evaluator(Surface(cfg), cfg)
+        Evaluator(Surface(cfg["surface"], 0), cfg)

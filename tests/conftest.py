@@ -1,13 +1,9 @@
-"""通用夹具。每个测试写入独立临时目录，不覆盖用户计算结果。"""
-
-from pathlib import Path
+"""测试统一使用临时输出目录和单线程 BLAS。"""
 
 import pytest
 from threadpoolctl import threadpool_limits
 
-from utils.settings import load_config
-
-ROOT = Path(__file__).resolve().parents[1]
+from src.config import load_config
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -18,9 +14,6 @@ def small_matrix_threads():
 
 @pytest.fixture
 def cfg(tmp_path):
-    cfg = load_config(ROOT / "config.yaml")
-    cfg["search"].update(population_size=5, epochs=2)
-    cfg["io"].update(
-        outdir=str(tmp_path / "out"), pop_init_traj=str(tmp_path / "init.traj"), plot=False
-    )
-    return cfg
+    settings = load_config(out=tmp_path / "out", epochs=2)
+    settings["output"]["plot"] = False
+    return settings
