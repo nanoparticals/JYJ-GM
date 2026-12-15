@@ -1,4 +1,6 @@
 # 对照 ASE-GA 教程的 Ag₂Au₂ / Au(111) 体系，只有一层基底且整层固定。
+# 在项目根目录运行 python main.py --config examples/ase_tutorial.yaml --out runs/tutorial
+# 运行结束后用 ASE 读取 runs/tutorial/best.traj。
 slab: {element: Au, size: [4, 4, 1], vacuum: 10.0, orthogonal: true, fix_tag_list: [1]}
 adsorb: {species: [Ag, Ag, Au, Au]}
 placement_box: {z_offset: 2.0, v1_scale: 0.8, v2_scale: 0.8, v3_height: 3.0}

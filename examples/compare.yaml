@@ -1,4 +1,6 @@
 # 相同的 Au₂Pt₂ / Au(111) 体系。每种方法最多新增 30 次 BFGS，或到第 20 轮停止。
+# 在项目根目录运行 python main.py --config examples/compare.yaml --out runs/compare
+# 查看 runs/compare/summary.csv 比较总能量和计算量。
 slab: {element: Au, size: [4, 4, 2], vacuum: 10.0, orthogonal: true, fix_tag_list: [2]}
 adsorb: {species: [Au, Au, Pt, Pt]}
 placement_box: {z_offset: 2.0, v1_scale: 1.0, v2_scale: 1.0, v3_height: 3.0}
