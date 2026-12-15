@@ -17,7 +17,11 @@ __all__ = ["relax_one", "run_ga_evolution", "run_search"]
 
 
 def run_search(cfg: dict, initial_path=None, *, refill_initial=False) -> list[dict]:
-    """运行配置中的算法，按配置顺序返回每种算法的最终统计。"""
+    """为各算法准备同一批起点，按 search.algorithms 的顺序返回汇总表各行。
+
+    initial_path 为空时随机生成起点，指定时读取未弛豫的 ASE 轨迹。
+    默认严格复用整批输入。旧版两步调用开启 refill_initial，允许补采不合格起点。
+    """
     cfg = normalize_config(cfg)
     names = cfg["search"]["algorithms"]
     root = output.check_output_dir(cfg, initial_path)
@@ -80,11 +84,12 @@ def prepare_initial(
 
 
 def run_algorithm(name, cfg, evaluator, initial, outdir: Path) -> tuple[list[dict], list[dict]]:
-    """每个策略单独管理自己的种群与随机源，算法执行次序不影响结果。"""
+    """独立演化一种算法，返回逐轮和逐次新增弛豫的两条记录。"""
     outdir.mkdir(parents=True, exist_ok=True)
     strategy = ALGORITHMS[name](initial, evaluator.surface, cfg)
     history = SearchHistory(name, evaluator, initial, limit=cfg["search"]["max_relaxations"])
     snapshots = cfg["io"]["save_generations"]
+    # 第 0 轮只记录共享起点，后续轮次才消耗当前算法的弛豫预算。
     for epoch in range(cfg["search"]["epochs"] + 1):
         history.start_epoch(epoch)
         if epoch > 0:
