@@ -2,11 +2,13 @@
 
 import csv
 import json
+from hashlib import file_digest
 from importlib.metadata import version
 from pathlib import Path
 
 from ase.io import Trajectory, write
 
+from . import __version__
 from .algorithms import HASGO_COMMIT
 from .evaluator import Evaluation
 
@@ -22,15 +24,22 @@ def append_row(path: Path, row: dict):
 
 def save_run(root, cfg, models, initial):
     packages = ["ase", "ase-ga", "mealpy", "numpy", "scipy", "PyYAML"]
-    if cfg["calculator"]["name"] == "mace":
+    calculator = cfg["calculator"]
+    if calculator["name"] == "mace":
         packages += ["mace-torch", "torch"]
+    elif calculator["name"] == "nep":
+        packages.append("calorine")
     data = {
         "config": cfg,
         "optimizers": {key: type(model).__name__ for key, model in models.items()},
         "hasgo_commit": HASGO_COMMIT,
-        "versions": {name: version(name) for name in packages},
+        "versions": {"JYJ-GM": __version__, **{name: version(name) for name in packages}},
         "initial": str(initial) if initial else "StartGenerator",
     }
+    # 同名 nep.txt 可能对应不同训练结果，记录权重摘要便于复算。
+    if calculator["name"] == "nep":
+        with Path(calculator["model_path"]).expanduser().open("rb") as stream:
+            data["model_sha256"] = file_digest(stream, "sha256").hexdigest()
     (root / "run.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
