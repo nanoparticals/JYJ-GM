@@ -1,0 +1,21 @@
+# 比较 Au(100) 上的两个超胞。用 --all 切换到全部十种算法。
+surface:
+  facet: fcc100
+  size: [1, 1, 3]             # 基底层数为 3，面内尺寸由矩阵决定
+  fixed_layers: [3]
+  adsorbates: [Au, Pt]
+  height: [1.5, 3.5]
+variable_cell:
+  enabled: true
+  area_range: null
+  matrices:
+    - [[2, 0], [0, 2]]        # 2×2
+    - [[2, 1], [-1, 2]]       # 旋转的 √5×√5
+  chemical_potentials: {Au: bulk, Pt: bulk}
+search:
+  algorithms: [HS, GA]
+  population: 10
+  epochs: 3
+  max_relaxations: 3
+output:
+  directory: runs/variable-cell

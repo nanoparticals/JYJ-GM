@@ -17,8 +17,11 @@ def check(condition, message):
 
 
 def verify(root: Path):
-    cfg = json.loads((root / "run.json").read_text(encoding="utf-8"))["config"]
+    metadata = json.loads((root / "run.json").read_text(encoding="utf-8"))
+    cfg = metadata["config"]
     check(cfg["calculator"]["name"] == "emt", "只可复核使用 EMT 的结果")
+    if cfg["variable_cell"]["enabled"]:
+        return verify_cells(root, metadata["chemical_potentials_eV"])
     raw = read(root / "initial.traj", index=":")
     template = raw[0]
     fixed = np.isin(template.get_tags(), cfg["surface"]["fixed_layers"])
@@ -68,6 +71,32 @@ def verify(root: Path):
 
     de, df = np.max(errors, axis=0)
     print(f"共 {len(errors)} 帧，最大能量差 {de:.3g} eV，最大力分量差 {df:.3g} eV/Å")
+
+
+def verify_cells(root: Path, mu: dict):
+    """逐组复用单晶胞检查，再独立复算干净表面和各算法的跨晶胞排名。"""
+    with (root / "cells.csv").open(encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    for directory in dict.fromkeys(row["directory"] for row in rows):
+        verify(root / directory)
+    minima = {}
+    for row in rows:
+        name = row["algorithm"]
+        folder = root / row["directory"]
+        clean = read(folder.parent / "clean.traj")
+        atoms = read(folder / name / "best.traj")
+        check(np.allclose(clean.cell, atoms.cell), "参考基底和候选晶胞不一致")
+        energy = EMT().get_potential_energy(clean)
+        check(abs(energy - float(row["clean_eV"])) < 1e-9, "基底能量不符")
+        area = np.linalg.norm(np.cross(atoms.cell[0], atoms.cell[1]))
+        reservoir = sum(mu[s] for s in atoms[len(clean) :].get_chemical_symbols())
+        gamma = (atoms.get_potential_energy() - energy - reservoir) / area
+        check(abs(gamma - float(row["gamma_eV_A2"])) < 1e-9, f"{name} 表面巨势不符")
+        minima[name] = min(gamma, minima.get(name, gamma))
+    for name, gamma in minima.items():
+        best = read(root / name / "best.traj")
+        check(abs(gamma - best.info["gamma_eV_A2"]) < 1e-9, f"{name} 排名不符")
+    print(f"已核验 {len(rows)} 条表面巨势和 {len(minima)} 种算法的最优结构")
 
 
 if __name__ == "__main__":

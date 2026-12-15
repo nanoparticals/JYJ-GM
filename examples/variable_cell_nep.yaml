@@ -1,0 +1,23 @@
+# 在 Au(100) 上同时搜索超胞和 Au、Pt 原子数，使用 examples/download_nep.py 提供的模型。
+surface:
+  facet: fcc100
+  size: [1, 1, 3]
+  fixed_layers: [3]
+  height: [1.5, 3.5]
+variable_cell:
+  enabled: true
+  area_range: [4, 5]
+  counts: {Au: [1, 2], Pt: [1, 2]}
+  chemical_potentials: {Au: bulk, Pt: bulk}
+  top_k: 2
+calculator:
+  name: "nep"
+  model_path: "models/nep.txt"
+search:
+  algorithms: [HS]
+  population: 10
+  epochs: 3
+  max_relaxations: 3
+output:
+  directory: runs/variable-cell-nep
+  plot: false

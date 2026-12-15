@@ -1,0 +1,30 @@
+# Pd(100)–O 快速算例。准备模型后运行 2×2 和 √5×√5 两个超胞，合计 6 组。
+surface:
+  element: Pd
+  facet: fcc100
+  size: [1, 1, 3]
+  fixed_layers: [3]
+  initialization: delaunay
+  repair_contacts: true
+  height: [1.2, 3.5]
+  relaxed_min_height: -1.0
+variable_cell:
+  enabled: true
+  area_range: null
+  matrices:
+    - [[2, 0], [0, 2]]
+    - [[2, 1], [-1, 2]]
+  counts: {Pd: [1, 2], O: [1, 2]}
+  chemical_potentials: {Pd: bulk, O: -5.0032997974}
+  top_k: 2
+calculator:
+  name: "nep"
+  model_path: "models/nep89.txt"
+search:
+  algorithms: [HS]
+  population: 10
+  epochs: 3
+  max_relaxations: 2
+output:
+  directory: runs/variable-cell-pd-o-small
+  plot: false
