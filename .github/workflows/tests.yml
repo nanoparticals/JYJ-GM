@@ -9,12 +9,13 @@ permissions:
   contents: read
 
 jobs:
-  emt:
+  ase:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,6 +26,7 @@ jobs:
           cache: pip
           cache-dependency-path: |
             requirements.txt
+            requirements-nep.txt
             tests/constraints.txt
       - name: Install CPU dependencies
         run: python -m pip install -r requirements.txt -c tests/constraints.txt pytest
@@ -34,9 +36,16 @@ jobs:
           python main.py --algorithms HS --epochs 2 --out runs/quick
           python examples/verify_emt.py runs/quick
           test -z "$(git status --porcelain -- runs/quick)"
-      - name: Run tests
-        run: python -m pytest -q
       - name: Verify all ten optimizers on the same EMT surface
         run: |
           python main.py --all --population 10 --epochs 3 --max-relaxations 2 --out "$RUNNER_TEMP/emt"
           python examples/verify_emt.py "$RUNNER_TEMP/emt"
+      - name: Install the ASE NEP calculator and verify the UNEP-v1 model
+        run: |
+          python -m pip install -r requirements-nep.txt -c tests/constraints.txt
+          python -m pip check
+          python examples/download_nep.py
+          git check-ignore models/nep.txt
+          python main.py --config examples/nep.yaml --epochs 1 --max-relaxations 1 --out "$RUNNER_TEMP/nep"
+      - name: Run tests including all ten optimizers on UNEP-v1
+        run: python -m pytest -q

@@ -4,7 +4,8 @@ import numpy as np
 import pytest
 from ase.calculators.singlepoint import SinglePointCalculator
 
-from src.evaluator import Evaluation, Evaluator, get_calculator
+from src.calculators import get_calculator
+from src.evaluator import Evaluation, Evaluator
 from src.results import RunLog
 from src.search import PENALTY, SurfaceProblem
 from src.surface import Surface
