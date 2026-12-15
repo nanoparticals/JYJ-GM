@@ -1,21 +1,35 @@
-# 十种算法共用一个搜索问题
+# 十种算法配置与参数
 
 [注册表](../src/algorithms/__init__.py) 中的每一项都由上游类和一组默认参数组成。[搜索流程](../src/search.py) 依次构造优化器，传入相同的起点和随机种子，调用 `solve()`。算法以坐标向量为输入，以总能量为目标。
 
-## 算法和参数
+## 选择配置
 
-| 名称 | 方法 | 上游类 | 可调参数及默认值 |
+点击算法简称可直接打开对应的 YAML。单算法文件继承 [config.yaml](../config.yaml) 的表面、势能模型和弛豫设置，并给出算法名称、专用参数、搜索预算和结果目录。GWO 与 WOA 的 `{}` 表示使用公共搜索参数。
+
+```bash
+# 单独运行 GA
+python main.py --config examples/configs/GA.yaml
+
+# 使用同一批起点依次运行全部十种算法
+python main.py --config examples/compare.yaml
+```
+
+[算法框架手册](framework.md) 讲解坐标生成、能量评价和接入新优化器的过程。[十算法对比配置](../examples/compare.yaml) 从根目录的 `config.yaml` 读取十种方法的专用参数。
+
+| 配置 | 方法 | 上游类 | 可调参数及默认值 |
 | --- | --- | --- | --- |
-| HS | 和声搜索 | `DevHS` | 记忆概率 `c_r=0.95`，音高调整概率 `pa_r=0.05`，带宽 `fw_para=0.05`，衰减系数 `fw_damp=0.999` |
-| BBO | 生物地理学优化 | `DevBBO` | 变异概率 `p_m=0.01`，精英数 `n_elites=2` |
-| GA | 遗传算法 | `BaseGA` | 交叉概率 `pc=0.95`，变异概率 `pm=0.025` |
-| GWO | 灰狼优化 | `OriginalGWO` | 使用 `search` 公共参数 |
-| WOA | 鲸鱼优化 | `OriginalWOA` | 使用 `search` 公共参数 |
-| IGWO | 改进灰狼优化 | `IGWO` | 系数范围 `a_min=0.02`、`a_max=2.2` |
-| PSO | 综合学习粒子群 | `CL_PSO` | 学习系数 `c_local=1.2`，惯性权重 `w_min=0.4`、`w_max=0.9`，刷新阈值 `max_flag=7` |
-| MVO | 多元宇宙优化 | `OriginalMVO` | 虫洞概率 `wep_min=0.2`、`wep_max=1.0` |
-| ABC | 人工蜂群 | `OriginalABC` | 食物源更新阈值 `n_limits=25` |
-| ACOR | 连续域蚁群优化 | `OriginalACOR` | 每轮采样数 `sample_count=25`，选择压力 `intent_factor=0.5`，分布宽度系数 `zeta=1.0` |
+| [HS](../examples/configs/HS.yaml) | 和声搜索 | `DevHS` | 记忆概率 `c_r=0.95`，音高调整概率 `pa_r=0.05`，带宽 `fw_para=0.05`，衰减系数 `fw_damp=0.999` |
+| [BBO](../examples/configs/BBO.yaml) | 生物地理学优化 | `DevBBO` | 变异概率 `p_m=0.01`，精英数 `n_elites=2` |
+| [GA](../examples/configs/GA.yaml) | 遗传算法 | `BaseGA` | 交叉概率 `pc=0.95`，变异概率 `pm=0.025` |
+| [GWO](../examples/configs/GWO.yaml) | 灰狼优化 | `OriginalGWO` | 使用 `search` 公共参数 |
+| [WOA](../examples/configs/WOA.yaml) | 鲸鱼优化 | `OriginalWOA` | 使用 `search` 公共参数 |
+| [IGWO](../examples/configs/IGWO.yaml) | 改进灰狼优化 | `IGWO` | 系数范围 `a_min=0.02`、`a_max=2.2` |
+| [PSO](../examples/configs/PSO.yaml) | 综合学习粒子群 | `CL_PSO` | 学习系数 `c_local=1.2`，惯性权重 `w_min=0.4`、`w_max=0.9`，刷新阈值 `max_flag=7` |
+| [MVO](../examples/configs/MVO.yaml) | 多元宇宙优化 | `OriginalMVO` | 虫洞概率 `wep_min=0.2`、`wep_max=1.0` |
+| [ABC](../examples/configs/ABC.yaml) | 人工蜂群 | `OriginalABC` | 食物源更新阈值 `n_limits=25` |
+| [ACOR](../examples/configs/ACOR.yaml) | 连续域蚁群优化 | `OriginalACOR` | 每轮采样数 `sample_count=25`，选择压力 `intent_factor=0.5`，分布宽度系数 `zeta=1.0` |
+
+## 自定义多算法对比
 
 在 `my.yaml` 中配置 GA 和 ACOR，将 GA 变异概率设为 0.05，ACOR 每轮采样 10 次。
 
@@ -31,14 +45,6 @@ parameters:
 ```
 
 在项目根目录运行 `python main.py --config my.yaml --out runs/ga-acor`。打开 `runs/ga-acor/summary.csv` 比较两种算法。
-
-## 从坐标到能量
-
-1. [表面模块](../src/surface.py) 用 ASE 构造 fcc(111) 基底，按层号固定原子。ASE-GA 的 `StartGenerator` 生成起点，基底原子在前，吸附原子按配置顺序排列。
-2. 每个吸附原子占三个归一化坐标。面内覆盖完整晶胞时按周期回绕，局部范围和高度方向采用反射边界。每次解码都从干净基底开始。
-3. [评价器](../src/evaluator.py) 检查原子间距，用 BFGS 弛豫自由原子，再检查几何和最大力。优化目标为整个体系的总能量，越低越好。
-4. 各算法共享已弛豫的起点，独立缓存评价结果。相同向量再次出现时直接复用已有结果。
-5. [结果模块](../src/results.py) 记录每轮最低能量、BFGS 启动次数和迭代步数，并绘制按轮次和计算量对齐的收敛曲线。
 
 ## 源码来源
 
