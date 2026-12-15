@@ -3,11 +3,13 @@
 [![Tests](https://github.com/nanoparticals/JYJ-GM/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/nanoparticals/JYJ-GM/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-276749.svg)](LICENSE)
 
-在金属表面寻找低能吸附构型。默认体系为 **Au₂Pt₂ / Au(111)**。全局搜索改变四个吸附原子的位置，BFGS 弛豫吸附原子和金表层，金底层固定。默认使用 CPU 上的 EMT 计算器，也可接入本地 MACE 模型。
+用 ASE 在金属表面寻找低能吸附构型。默认示例将两个 Au 原子和两个 Pt 原子放在 Au(111) 表面，用遗传算法（GA）搜索位置，再用 BFGS 弛豫吸附原子和金表层。默认使用 EMT，在 CPU 上即可运行。
 
 ## 快速开始
 
-推荐使用 Python 3.12。下面的命令克隆项目、安装依赖，然后用遗传算法搜索两轮。
+### 1. 安装依赖
+
+推荐使用 Python 3.12。在终端中执行以下命令。若已下载并解压源码，直接进入含有 `main.py` 的目录，从创建虚拟环境开始。
 
 ```bash
 git clone https://github.com/nanoparticals/JYJ-GM.git
@@ -15,64 +17,97 @@ cd JYJ-GM
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python main.py --population 6 --epochs 2 --out runs/quick
 ```
 
-Windows PowerShell 使用 `.venv\Scripts\Activate.ps1` 激活环境。运行后，打开 `runs/quick/best.traj` 查看最低能量构型，`energy.log` 查看逐轮能量，`convergence.png` 查看收敛曲线。重新运行时请用 `--out` 选择新目录。
+Windows PowerShell 请将激活命令替换为 `.\.venv\Scripts\Activate.ps1`。后续命令都在项目根目录执行。
 
-不带参数运行 `python main.py` 会读取 [config.yaml](config.yaml)，默认使用 20 个起点运行 20 轮 GA，每轮尝试一个子代，结果写入 `out/`。
-
-## 项目结构
-
-| 文件 | 职责 |
-| --- | --- |
-| [config.yaml](config.yaml) | 设置表面、吸附元素、放置盒、算法、计算器与收敛条件 |
-| [main.py](main.py) | 读取配置，处理命令行选项，启动搜索 |
-| [struct_gen.py](struct_gen.py) | 构建基底，生成或读取起点，检查周期边界与原子间距 |
-| [evaluator.py](evaluator.py) | 加载 EMT 或 MACE，执行 BFGS，保存能量和力 |
-| [ga_evolution.py](ga_evolution.py) | 弛豫共享起点，调用各算法逐轮演化，汇总结果 |
-
-想修改搜索方法，先看 [algorithms/](algorithms/) 中对应的文件。配置校验、历史记录、输出和绘图集中在 [utils/](utils/)。原有的 `generate_initial_population(cfg)` 和 `run_ga_evolution(cfg)` 仍可分两步调用，见 [ASE-GA 教程与代码导读](docs/walkthrough.md)。
-
-## 选择算法
-
-| 命令名 | 方法 | 命令名 | 方法 |
-| --- | --- | --- | --- |
-| [GA](algorithms/ga.py) | ASE-GA 结构遗传算法 | [PSO](algorithms/pso.py) | 综合学习粒子群 |
-| [HS](algorithms/hs.py) | 和声搜索 | [BBO](algorithms/bbo.py) | 生物地理学优化 |
-| [GWO](algorithms/gwo.py) | 灰狼优化 | [IGWO](algorithms/gwo.py) | 改进灰狼优化 |
-| [WOA](algorithms/woa.py) | 鲸鱼优化 | [MVO](algorithms/mvo.py) | 多宇宙优化 |
-| [ABC](algorithms/abc.py) | 人工蜂群 | [ACOR](algorithms/acor.py) | 连续蚁群优化 |
+### 2. 运行一次 GA 搜索
 
 ```bash
-# 单独运行粒子群
-python main.py --algorithm PSO --epochs 5 --out runs/pso
-
-# 让三个算法共用相同的起点
-python main.py --algorithms GA HS ABC --population 6 --epochs 2 --out runs/three
-
-# 运行十种算法的对比配置
-python main.py --config examples/compare.yaml --out runs/compare
+python main.py --algorithm GA --population 6 --epochs 2 --out runs/quick
 ```
 
-[对比配置](examples/compare.yaml)让十种算法共用 8 个起点，每种方法最多新增 30 次 BFGS 或运行 20 轮，先达到的条件生效。查看 `summary.csv` 中的 `best_E`、`relaxations` 和 `steps`，可以同时比较最低总能量、弛豫次数和实际迭代步数。吸附能还需要一致的参考态。
+程序先准备 6 个合格起点，再搜索 2 轮。终端会打印最低总能量和结果目录。再次运行时请更换 `--out` 路径，程序会保护已有结果。
 
-命令行参数优先于 YAML。用 `python main.py --help` 查看全部选项。切换体系可参考 [Ag₂Au₂ 单层金表面示例](examples/ase_tutorial.yaml)。
+### 3. 查看最低能量结构
 
-[算法原理和参数](docs/algorithms.md) · [结果读取、复用起点和 MACE 配置](docs/results.md)
+打开 `runs/quick/summary.csv`，先看 `best_converged` 是否为 `True`，再读取 `best_E`（eV）。也可以在 Python 中直接读取结构。
 
-## 本地验证
+```python
+from ase.io import read
 
-计算结果保存在本机。运行快速示例后，可用独立的 EMT 计算器逐帧复算能量与受力。测试套件使用临时目录，自行生成测试所需的结构。
+best = read("runs/quick/best.traj")
+print("最低总能量", best.get_potential_energy(), "eV")
+print("最大力", best.info["fmax"], "eV/Å")
+print("吸附原子坐标", best.positions[-4:])  # 默认体系的最后四个原子
+```
+
+回到终端，用[复核脚本](examples/verify_emt.py)逐帧检查 EMT 能量和力。
 
 ```bash
 python examples/verify_emt.py runs/quick
-python -m pip install pytest
-python -m pytest -q
 ```
 
-## 参考与许可
+| 在 `runs/quick/` 中打开 | 用途 |
+| --- | --- |
+| `best.traj` | 用 ASE 读取最低能量结构、能量和力 |
+| `best.extxyz` | 用支持 XYZ 的软件查看原子位置 |
+| `convergence.png` | 查看最低能量随轮数和弛豫次数的变化 |
+| `pop_init.traj` | 复用这次搜索的未弛豫起点 |
 
-结构生成、交叉和变异参考 [ASE-GA 官方教程](https://dtu-energy.github.io/ase-ga/tutorials/ga_optimize.html)。算法选择参考 [hasgo-design](https://github.com/nanoparticals/hasgo-design/blob/efa7014f86212651585a111fb01d42245638b8c9/hasgo_fig2a/config.py)。GA 使用 ASE-GA 结构算子，其余九种在本项目中用 NumPy 实现。具体变体、边界处理及如何增加新算法见[算法说明](docs/algorithms.md)。
+## 切换和比较算法
 
-本项目采用 [MIT 许可证](LICENSE)。第三方依赖及外部模型适用各自的许可。仓库不包含 MACE 权重。
+用 `python main.py --list-algorithms` 查看算法名，`python main.py --help` 查看全部选项。支持 GA、PSO、HS、BBO、GWO、IGWO、WOA、MVO、ABC 和 ACOR，详见[算法与参数](docs/algorithms.md)。
+
+```bash
+# 单独运行粒子群
+python main.py --algorithm PSO --population 6 --epochs 3 --out runs/pso
+
+# 复用快速示例的 6 个起点，依次运行 GA 和 PSO
+python main.py --initial runs/quick/pop_init.traj --population 6 --algorithms GA PSO --epochs 2 --out runs/pair
+
+# 按对比配置运行全部十种算法
+python main.py --config examples/compare.yaml --out runs/compare
+```
+
+第二条命令生成 `runs/pair/GA/best.traj` 和 `runs/pair/PSO/best.traj`。打开 `runs/pair/summary.csv` 比较各行的最低总能量 `best_E`、新增弛豫次数 `relaxations` 和迭代总步数 `steps`。
+
+相同轮数的计算量可能不同。[十算法对比配置](examples/compare.yaml)给每种算法设置了 30 次新增弛豫的上限。总能量包含基底和吸附物，计算吸附能还需要参考态。
+
+## 换成自己的体系
+
+复制 [config.yaml](config.yaml) 为 `my.yaml`，按下表修改已有字段，保存后运行 `python main.py --config my.yaml --out runs/custom`。命令行参数优先于 YAML。
+
+| 要改什么 | 配置字段 | 示例 |
+| --- | --- | --- |
+| 基底和固定层 | `slab.element`、`slab.fix_tag_list` | 双层 Au(111) 用 `Au` 和 `[2]` 固定底层 |
+| 吸附原子 | `adsorb.species` | `[Ag, Ag, Au, Au]` 表示 Ag₂Au₂ |
+| 搜索方法 | `search.algorithms` | `[GA, PSO]` 让两种算法共享起点 |
+| 种群和轮数 | `search.population_size`、`search.epochs` | 先用 `6` 和 `2` 检查配置 |
+| 力收敛阈值 | `relax.fmax` | `0.05`，单位 eV/Å |
+
+更换元素时请确认计算器支持该体系。参见 [Ag₂Au₂ 单层金表面示例](examples/ase_tutorial.yaml)和[本地 MACE 配置](docs/results.md#使用本地-mace-模型)。
+
+直接运行 `python main.py` 会读取 [config.yaml](config.yaml)。默认使用 20 个起点运行 20 轮 GA，结果写入 `out/`。
+
+## 文件与目录
+
+| 路径 | 用途 |
+| --- | --- |
+| [main.py](main.py) | 解析命令行并启动搜索 |
+| [config.yaml](config.yaml) | 设置体系、搜索参数和计算器 |
+| [struct_gen.py](struct_gen.py) | 构建表面并生成初始结构 |
+| [evaluator.py](evaluator.py) | 计算能量和力，执行局部弛豫 |
+| [ga_evolution.py](ga_evolution.py) | 准备共享种群，调度逐轮演化 |
+| [src/algorithms/](src/algorithms/) | 实现并注册十种搜索算法 |
+| [utils/](utils/) | 校验配置、记录搜索历史、写文件和绘图 |
+| [examples/](examples/) | 提供算例配置和 EMT 复核脚本 |
+| [docs/](docs/) | 解释算法、代码流程和结果字段 |
+| [tests/](tests/) | 测试结构生成、评价和演化 |
+| [requirements.txt](requirements.txt) | 列出 CPU 算例的依赖 |
+| [pyproject.toml](pyproject.toml) | 配置 pytest 和 Ruff |
+| [.github/workflows/tests.yml](.github/workflows/tests.yml) | 自动运行测试和 EMT 复核 |
+
+如需在本地运行测试，先执行 `python -m pip install pytest`，再执行 `python -m pytest -q`。
+
+[从 ASE-GA 教程读代码](docs/walkthrough.md) · [结果文件说明](docs/results.md) · [MIT 许可证](LICENSE)
