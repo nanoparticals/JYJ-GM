@@ -85,7 +85,10 @@ class Surface:
         return self._assemble(top.positions[order])
 
     def initial_candidates(self, size: int, path=None, *, refill=False) -> Iterator[Atoms]:
-        """依次提供未弛豫的起点。显式指定的初始轨迹固定，旧版两步调用允许补采。"""
+        """按需提供未弛豫的起点，调用方收到 size 个合格结构后停止迭代。
+
+        显式提供轨迹时先校验所有帧。只有开启 refill 才会在读完后继续随机生成。
+        """
         supplied = []
         if path is not None:
             supplied = read(path, index=":", format="traj")
@@ -181,7 +184,7 @@ class Surface:
 
 
 def generate_initial_population(cfg: dict) -> Atoms:
-    """兼容原来单独生成 pop_init.traj 的调用方式。"""
+    """将随机生成的未弛豫结构写入 io.pop_init_traj，返回带有固定层约束的基底。"""
     from utils.settings import normalize_config
 
     cfg = normalize_config(cfg)
