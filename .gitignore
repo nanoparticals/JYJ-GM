@@ -1,4 +1,4 @@
-# 开发环境和 README 示例中的本地配置
+# 本地开发环境和个人配置
 .venv/
 .env
 .env.*
@@ -14,7 +14,7 @@ __pycache__/
 /build/
 /dist/
 
-# 本地模型与压缩包
+# 模型与压缩包
 *.model
 *.pt
 *.pth
@@ -22,16 +22,14 @@ __pycache__/
 *.safetensors
 *.zip
 
-# 计算结果只保留在本机，包括 --out 指定其他目录时生成的文件。
+# 搜索结果，包括 --out 自定义目录中的计算文件
 out/
 runs/
 *.traj
 *.extxyz
-energy.log
 run.json
-initial_evaluations.csv
+initial.csv
 evaluations.csv
-curves.csv
-relaxations.csv
+history.csv
 summary.csv
 convergence.png
