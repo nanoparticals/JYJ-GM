@@ -10,6 +10,7 @@ from mealpy import ABC, ACOR, BBO, GA, GWO, MVO, PSO, WOA, FloatVar
 
 from src.algorithms import ALGORITHMS, build_optimizer
 from src.algorithms.hasgo.HS import DevHS
+from src.config import load_config
 
 UPSTREAM = {
     "HS": DevHS,
@@ -30,6 +31,28 @@ def test_hasgo_source_matches_upstream():
     expected = "78e765e688f4a3fbeb0829b7adf53e8d1d8bc6f7d4b4563e3a32e16e381e9fe7"
     assert hashlib.sha256(source).hexdigest() == expected
     assert set(ALGORITHMS) == set(UPSTREAM)
+
+
+def test_config_examples_cover_all_algorithms():
+    """检查单算法配置和批量算例共用同一套参数，并分别保存结果。"""
+    examples = Path(__file__).resolve().parents[1] / "examples"
+    batch = load_config(examples / "compare.yaml")
+    assert set(batch["search"]["algorithms"]) == set(ALGORITHMS)
+    outputs = {batch["output"]["directory"]}
+    for name, spec in ALGORITHMS.items():
+        cfg = load_config(examples / "configs" / f"{name}.yaml")
+        assert cfg["search"] == batch["search"] | {"algorithms": [name]}
+        options = cfg["parameters"][name]
+        assert options == batch["parameters"][name]
+        model = build_optimizer(
+            name,
+            epochs=cfg["search"]["epochs"],
+            population=cfg["search"]["population"],
+            parameters=options,
+        )
+        assert type(model) is spec.optimizer
+        assert cfg["output"]["directory"] not in outputs
+        outputs.add(cfg["output"]["directory"])
 
 
 @pytest.mark.parametrize("name", UPSTREAM)
