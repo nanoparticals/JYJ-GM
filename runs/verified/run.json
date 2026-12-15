@@ -1,0 +1,118 @@
+{
+  "config": {
+    "slab": {
+      "element": "Au",
+      "size": [
+        4,
+        4,
+        2
+      ],
+      "vacuum": 10.0,
+      "orthogonal": true,
+      "fix_tag_list": [
+        2
+      ]
+    },
+    "adsorb": {
+      "species": [
+        79,
+        79,
+        78,
+        78
+      ]
+    },
+    "placement_box": {
+      "z_offset": 2.0,
+      "v1_scale": 1.0,
+      "v2_scale": 1.0,
+      "v3_height": 3.0
+    },
+    "search": {
+      "algorithms": [
+        "HS",
+        "BBO",
+        "GA",
+        "GWO",
+        "WOA",
+        "IGWO",
+        "PSO",
+        "MVO",
+        "ABC",
+        "ACOR"
+      ],
+      "seed": 12345,
+      "population_size": 8,
+      "epochs": 20,
+      "ratio_covalent": 0.7,
+      "max_init_attempts": 10000,
+      "max_relaxations": 30
+    },
+    "ga": {
+      "mutation_probability": 0.3,
+      "offspring_per_epoch": 8
+    },
+    "acor": {
+      "samples": 8,
+      "q": 0.5,
+      "zeta": 1.0
+    },
+    "relax": {
+      "fmax": 0.05,
+      "max_step": 500,
+      "require_converged": true
+    },
+    "io": {
+      "outdir": "runs/verified",
+      "pop_init_traj": "runs/verified/pop_init.traj",
+      "save_generations": false,
+      "plot": true
+    },
+    "calculator": {
+      "name": "emt",
+      "model_path": null,
+      "device": "cpu",
+      "default_dtype": "float64"
+    },
+    "hs": {
+      "memory_rate": 0.95,
+      "pitch_rate": 0.05,
+      "bandwidth": 0.05,
+      "damping": 0.999
+    },
+    "bbo": {
+      "mutation_probability": 0.01,
+      "elites": 2
+    },
+    "igwo": {
+      "a_min": 0.02,
+      "a_max": 2.2
+    },
+    "pso": {
+      "inertia_min": 0.4,
+      "inertia_max": 0.9,
+      "learning": 1.2,
+      "refresh": 7
+    },
+    "mvo": {
+      "wep_min": 0.2,
+      "wep_max": 1.0
+    },
+    "abc": {
+      "limit": 25
+    },
+    "comparator": {
+      "pair_cor_cum_diff": 0.015,
+      "pair_cor_max": 0.7,
+      "dE": 0.02,
+      "mic": true
+    }
+  },
+  "versions": {
+    "ase": "3.30.0",
+    "ase-ga": "1.0.3",
+    "numpy": "1.26.0",
+    "scipy": "1.16.3",
+    "PyYAML": "6.0.5"
+  },
+  "initial_source": "StartGenerator"
+}

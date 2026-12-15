@@ -1,0 +1,8 @@
+# CPU / EMT 可直接运行。MACE 需要另装与设备匹配的 PyTorch 和 mace-torch。
+ase>=3.25,<4
+ase-ga>=1.0.3,<2
+numpy>=1.24,<3
+scipy>=1.10,<2
+PyYAML>=6,<7
+matplotlib>=3.7,<4
+threadpoolctl>=3.1,<4

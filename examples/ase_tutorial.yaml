@@ -1,0 +1,10 @@
+# 对照 ASE-GA 教程的 Ag₂Au₂ / Au(111) 体系，只有一层基底且整层固定。
+slab: {element: Au, size: [4, 4, 1], vacuum: 10.0, orthogonal: true, fix_tag_list: [1]}
+adsorb: {species: [Ag, Ag, Au, Au]}
+placement_box: {z_offset: 2.0, v1_scale: 0.8, v2_scale: 0.8, v3_height: 3.0}
+search: {algorithms: [GA], seed: 12345, population_size: 20, epochs: 20, ratio_covalent: 0.7}
+ga: {mutation_probability: 0.3}
+comparator: {mic: false, dE: 0.02, pair_cor_cum_diff: 0.015, pair_cor_max: 0.7}
+relax: {fmax: 0.05, max_step: 100, require_converged: true}
+io: {pop_init_traj: runs/tutorial/pop_init.traj, outdir: runs/tutorial}
+calculator: {name: emt}
