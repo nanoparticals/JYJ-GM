@@ -72,6 +72,8 @@ class Evaluation:
 
 
 class Evaluator:
+    """对同一表面复用一个计算器。能量单位为 eV，力的单位为 eV/Å。"""
+
     def __init__(self, surface: Surface, cfg: dict):
         self.surface = surface
         self.relax = cfg["relax"]
@@ -83,6 +85,10 @@ class Evaluator:
                 raise ValueError(f"EMT 不支持元素 {sorted(unsupported)}，请更换计算器")
 
     def evaluate(self, atoms: Atoms, x: np.ndarray, confid: str, operator: str) -> Evaluation:
+        """检查候选结构并在副本上弛豫，原始坐标 x 用于重建起点。
+
+        返回值的 status 记录处理结果。只有合格结构才有 candidate 可供算法选用。
+        """
         reason = self.surface.invalid_reason(atoms)
         if reason:
             return Evaluation(reason)
