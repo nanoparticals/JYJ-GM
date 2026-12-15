@@ -2,6 +2,8 @@
 
 [注册表](../src/algorithms/__init__.py) 中的每一项都由上游类和一组默认参数组成。[搜索流程](../src/search.py) 依次构造优化器，传入相同的起点和随机种子，调用 `solve()`。算法以坐标向量为输入，以总能量为目标。
 
+[可变晶胞搜索](variable_cell.md)沿用下表的算法名和参数。`python main.py --config examples/variable_cell.yaml --all` 会在每个晶胞和组成上分别运行十种算法。
+
 ## 选择配置
 
 点击算法简称可直接打开对应的 YAML。单算法文件继承 [config.yaml](../config.yaml) 的表面、势能模型和弛豫设置，并给出算法名称、专用参数、搜索预算和结果目录。GWO 与 WOA 的 `{}` 表示使用公共搜索参数。

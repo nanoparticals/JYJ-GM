@@ -1,8 +1,10 @@
 # JYJ-GM 算法框架手册
 
-[安装与快速开始](../README.md) · [十种算法的参数表](algorithms.md) · [单算法配置](../examples/configs/) · [默认配置](../config.yaml)
+[安装与快速开始](../README.md) · [可变晶胞搜索](variable_cell.md) · [十种算法的参数表](algorithms.md) · [单算法配置](../examples/configs/) · [默认配置](../config.yaml)
 
-**全局算法决定从哪里开始，BFGS 调整原子位置，势能模型计算能量和力。** JYJ-GM 把三者接在一起，用弛豫后的总能量评价每个起点。十种算法通过同一个目标函数比较候选结构。
+**全局算法决定从哪里开始，BFGS 调整原子位置，势能模型计算能量和力。** 十种算法通过同一个目标函数，在给定晶胞和组成内比较弛豫后的总能量。
+
+启用 `variable_cell.enabled` 后，[外层搜索](../src/variable_cell.py)为每个晶胞和组成调用下文的 `run_state`。每个组合的搜索变量仍是 `3N` 个坐标。跨组合比较时，[结果模块](../src/cell_results.py)扣除干净基底能量和活性原子的化学势贡献，再除以实际表面积。详见[可变晶胞手册](variable_cell.md)。
 
 [运行算例](#运行算例) · [表示结构](#表示结构) · [评价候选](#评价候选) · [复算 NEP](#用-nep-复算能量和力) · [切换算法](#切换算法) · [读取结果](#读取结果) · [扩展算法](#扩展算法)
 
@@ -33,6 +35,7 @@ flowchart TD
 | 想了解的环节 | 源码入口 | 关键数据 |
 | --- | --- | --- |
 | 命令行如何覆盖配置 | [main.py](../main.py) → [load_config](../src/config.py) | 依次合并默认配置、算例 YAML 和命令行选项 |
+| 怎样选择超胞和组成 | [plan_cells](../src/variable_cell.py) → [select_compositions](../src/composition.py) | 面内整数矩阵、原子数和预算 |
 | 初始结构怎样生成 | [Surface](../src/surface.py) → [prepare_initial](../src/search.py) | `initial.traj` 与 `initial_relaxed.traj` 按帧对应 |
 | 如何选择优化器 | [ALGORITHMS 与 build_optimizer](../src/algorithms/__init__.py) | 算法简称、上游类和参数 |
 | 哪个势能模型提供能量和力 | [get_calculator](../src/calculators.py) | `calculator.name` 与本地权重路径 `calculator.model_path` |
@@ -53,7 +56,7 @@ flowchart TD
 
 例如，`(0.25, 0.50, 0.40)` 表示沿放置盒的两个面内基矢分别移动 25% 和 50%。默认高度范围为 2 至 5 Å，因此该原子的起始高度是距干净表面 `2 + 0.40 × (5 − 2) = 3.2 Å`。
 
-随机起点由 [ASE-GA 的 StartGenerator](https://dtu-energy.github.io/ase-ga/tutorials/ga_optimize.html) 生成。也可以把同一批原始起点交给 PSO。下面的命令读取 `initial.traj`，按当前配置重新弛豫，再启动搜索。
+默认起点由 [ASE-GA 的 StartGenerator](https://dtu-energy.github.io/ase-ga/tutorials/ga_optimize.html) 生成。`surface.initialization: delaunay` 可从[周期吸附位点](../src/sites.py)取样。也可以把同一批原始起点交给 PSO。下面的命令读取 `initial.traj`，按当前配置重新弛豫，再启动搜索。
 
 ```bash
 python main.py --algorithms PSO --initial runs/manual/initial.traj --epochs 3 --max-relaxations 12 --out runs/replay

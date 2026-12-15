@@ -1,11 +1,11 @@
-# JYJ-GM · 表面吸附结构全局搜索
+# JYJ-GM · 表面吸附与可变晶胞全局搜索
 
-[![Tests](https://github.com/nanoparticals/JYJ-GM/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/nanoparticals/JYJ-GM/actions/workflows/tests.yml)
+[![Tests](https://github.com/nanoparticals/JYJ-GM/actions/workflows/tests.yml/badge.svg?branch=feature%2Fvariable-cell)](https://github.com/nanoparticals/JYJ-GM/actions/workflows/tests.yml?query=branch%3Afeature%2Fvariable-cell)
 [![License: MIT](https://img.shields.io/badge/License-MIT-276749.svg)](LICENSE)
 
 用 ASE 在金属表面搜索低能吸附构型。默认算例把两个 Au 原子和两个 Pt 原子放在 Au(111) 上，固定底层，用和声搜索（HS）提出新位置，再用 EMT 和 BFGS 弛豫。普通 CPU 即可运行。
 
-**[算法框架手册](docs/framework.md)** · [加载 NEP 模型](#nep-机器学习势) · [十种算法与参数](docs/algorithms.md) · [单算法配置](examples/configs/) · [十算法对比配置](examples/compare.yaml)
+**[可变晶胞搜索](docs/variable_cell.md)** · [算法框架手册](docs/framework.md) · [加载 NEP 模型](#nep-机器学习势) · [十种算法与参数](docs/algorithms.md) · [单算法配置](examples/configs/) · [十算法对比配置](examples/compare.yaml)
 
 十种算法共用一套接口。HS 使用 [HASGO 的 DevHS](src/algorithms/hasgo/)，其余九种沿用 [HASGO 的加载方式](https://github.com/Fil-end/HASGO/blob/5ba3522dd0f90725a2b005188e21721b6360f0e4/hasgo/main.py#L39-L85)，直接调用 MEALPY。
 
@@ -14,7 +14,7 @@
 以下命令以 Python 3.12 为例。
 
 ```bash
-git clone https://github.com/nanoparticals/JYJ-GM.git
+git clone --branch feature/variable-cell https://github.com/nanoparticals/JYJ-GM.git
 cd JYJ-GM
 python -m venv .venv
 source .venv/bin/activate
@@ -70,7 +70,26 @@ python main.py --config examples/compare.yaml
 
 各算法共享同一批起点。在 `runs/compare/summary.csv` 中，按 `best_eV` 比较能量，按 `relaxations` 和 `steps` 对比新增弛豫次数和 BFGS 总步数。
 
-## 4. 换成自己的体系
+## 4. 同时搜索晶胞和组成
+
+按 [Chen 和 Cao 的可变晶胞方法](https://doi.org/10.1021/acs.jctc.6c01917)，先选表面超胞和活性原子数，再用同一套十种算法搜索原子坐标。每个组合共享一批起点，跨组合按单位面积的表面巨势 `gamma_eV_A2` 排名，数值越低越稳定。
+
+```bash
+# EMT 快速示例，比较 Au(100) 上的 2×2 和旋转的 √5×√5 超胞
+python main.py --config examples/variable_cell.yaml --all
+
+# 先预览 Pd(100)–O 的 44 个晶胞、664 组搜索和预算，无需下载模型
+python main.py --config examples/variable_cell_pd_o.yaml --plan
+
+# 用 NEP89 实跑 Pd(100)–O 的两个晶胞、六组搜索
+python -m pip install -r requirements-nep.txt
+python examples/download_nep.py --nep89
+python main.py --config examples/variable_cell_pd_o_small.yaml
+```
+
+在 `runs/variable-cell/summary.csv` 查看各算法的最优晶胞、组成和累计弛豫次数。打开 `HS/best.traj` 查看和声搜索的优胜结构，`cells.csv` 保留每个组合的结果。矩阵、化学势、覆盖度筛选和起点重放见[可变晶胞手册](docs/variable_cell.md)。
+
+## 5. 换成自己的体系
 
 在根目录新建 `my.yaml`，填入要修改的字段。下面的例子在双层 Au(111) 上搜索 Ag₂Au₂，固定第二层。
 
@@ -96,7 +115,7 @@ python main.py --config my.yaml --out runs/custom
 
 默认值见 [config.yaml](config.yaml)，命令行优先于算例文件。直接运行 `python main.py` 会搜索 3 轮 HS，结果写入 `runs/search/`。另有[单层金表面算例](examples/ase_tutorial.yaml)，采用 [ASE-GA 教程](https://dtu-energy.github.io/ase-ga/tutorials/ga_optimize.html)的体系和初始结构生成方法。
 
-## 5. 选择能量计算器
+## 6. 选择能量计算器
 
 十种算法共用一个 ASE 计算器。默认的 `name: emt` 使用 ASE 自带的 EMT 势。切换势能模型后，BFGS 使用新模型给出的力弛豫结构，搜索算法按弛豫后的总能量排序。
 
@@ -140,9 +159,9 @@ calculator:
   dtype: float64
 ```
 
-## 6. 读取输出
+## 7. 读取输出
 
-单算法和多算法使用相同的目录结构。下表以 `runs/quick/` 为起点，其他算法把 `HS/` 换成相应简称。
+下表以固定晶胞的 `runs/quick/` 为起点。可变晶胞的每个 `cells/<晶胞>/<组成>/` 也采用这套目录结构。其他算法把 `HS/` 换成相应简称。
 
 | 路径 | 内容 |
 | --- | --- |
@@ -162,7 +181,11 @@ calculator:
 | [main.py](main.py) · [config.yaml](config.yaml) | 命令行入口与默认算例 |
 | [src/algorithms/](src/algorithms/) | 注册十种算法，统一构造优化器 |
 | [src/config.py](src/config.py) | 合并与校验参数 |
-| [src/surface.py](src/surface.py) | 构建表面、生成起点、转换坐标 |
+| [src/lattice.py](src/lattice.py) | 枚举整数矩阵，构造表面超胞 |
+| [src/surface.py](src/surface.py) · [src/sites.py](src/sites.py) | 准备起点、转换坐标、检查周期距离 |
+| [src/variable_cell.py](src/variable_cell.py) | 按面积倍率安排晶胞、组成和预算 |
+| [src/composition.py](src/composition.py) | 计算化学势，按覆盖度筛选组成 |
+| [src/cell_results.py](src/cell_results.py) | 汇总表面巨势与最优结构 |
 | [src/calculators.py](src/calculators.py) | 加载 EMT、NEP 和 MACE 计算器 |
 | [src/evaluator.py](src/evaluator.py) | 弛豫结构并检查收敛 |
 | [src/search.py](src/search.py) | 共享起点、调用优化器、控制预算 |
