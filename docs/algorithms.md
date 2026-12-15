@@ -8,18 +8,20 @@
 
 | 命令名 | 方法 | 参考变体 | 每轮提案 | 本项目源码 |
 | --- | --- | --- | --- | --- |
-| HS | 和声搜索 | DevHS | N | [hs.py](../algorithms/hs.py) |
-| BBO | 生物地理学优化 | DevBBO | N | [bbo.py](../algorithms/bbo.py) |
-| GA | 结构遗传算法 | 参考仓库用 BaseGA，项目采用 ASE-GA | `ga.offspring_per_epoch` | [ga.py](../algorithms/ga.py) |
-| GWO | 灰狼优化 | OriginalGWO | N | [gwo.py](../algorithms/gwo.py) |
-| WOA | 鲸鱼优化 | OriginalWOA | N | [woa.py](../algorithms/woa.py) |
-| IGWO | 改进灰狼优化 | IGWO | N | [gwo.py](../algorithms/gwo.py) |
-| PSO | 综合学习粒子群 | CL_PSO | N | [pso.py](../algorithms/pso.py) |
-| MVO | 多宇宙优化 | OriginalMVO | N | [mvo.py](../algorithms/mvo.py) |
-| ABC | 人工蜂群 | OriginalABC | 2N 加侦察蜂数 | [abc.py](../algorithms/abc.py) |
-| ACOR | 连续蚁群优化 | OriginalACOR | `acor.samples` | [acor.py](../algorithms/acor.py) |
+| HS | 和声搜索 | DevHS | N | [hs.py](../src/algorithms/hs.py) |
+| BBO | 生物地理学优化 | DevBBO | N | [bbo.py](../src/algorithms/bbo.py) |
+| GA | 结构遗传算法 | 参考仓库用 BaseGA，项目采用 ASE-GA | `ga.offspring_per_epoch` | [ga.py](../src/algorithms/ga.py) |
+| GWO | 灰狼优化 | OriginalGWO | N | [gwo.py](../src/algorithms/gwo.py) |
+| WOA | 鲸鱼优化 | OriginalWOA | N | [woa.py](../src/algorithms/woa.py) |
+| IGWO | 改进灰狼优化 | IGWO | N | [gwo.py](../src/algorithms/gwo.py) |
+| PSO | 综合学习粒子群 | CL_PSO | N | [pso.py](../src/algorithms/pso.py) |
+| MVO | 多宇宙优化 | OriginalMVO | N | [mvo.py](../src/algorithms/mvo.py) |
+| ABC | 人工蜂群 | OriginalABC | 2N 加侦察蜂数 | [abc.py](../src/algorithms/abc.py) |
+| ACOR | 连续蚁群优化 | OriginalACOR | `acor.samples` | [acor.py](../src/algorithms/acor.py) |
 
 ## 共用接口
+
+算法集中在 [src/algorithms/](../src/algorithms/)。在仓库根目录运行 Python 时，可用 `from src.algorithms import ALGORITHMS` 读取注册表。命令行和 YAML 沿用表中的算法名。
 
 [Candidate](../evaluator.py) 保存三件事。脚本用 `x` 表示弛豫前的放置盒坐标，`atoms` 表示弛豫后的原子结构，`energy` 表示相应的总能量。连续优化直接搜索函数 `E(x) = BFGS(干净基底 + 解码后的吸附原子).总能量`。GA 交叉和变异使用已弛豫的父代结构。两类算法都从同一干净基底开始下一次弛豫。
 
@@ -59,7 +61,7 @@
 
 ## 以后增加方法
 
-1. 在 `algorithms/` 新建文件，继承 [Algorithm](../algorithms/base.py)，实现 `evolve(self, epoch, evaluate)`。只通过 `self.rng` 采样，避免直接修改父代的坐标数组。
+1. 在 `src/algorithms/` 新建文件，继承 [Algorithm](../src/algorithms/base.py)，实现 `evolve(self, epoch, evaluate)`。只通过 `self.rng` 采样，避免直接修改父代的坐标数组。
 2. 对每个一维坐标提案调用 `evaluate(x, "操作名")`。收到 `None` 时保留原个体或按算法定义处理。可调用 `self.greedy(i, trial)` 做逐个低能替换，或用 `self.select_low_energy(children)` 合并筛选。
-3. 在 [ALGORITHMS](../algorithms/__init__.py) 注册名称。如果有新参数，在 [settings.py](../utils/settings.py) 里增加默认值和校验，并更新 YAML 和测试。
+3. 在 [ALGORITHMS](../src/algorithms/__init__.py) 注册名称。如果有新参数，在 [settings.py](../utils/settings.py) 里增加默认值和校验，并更新 YAML 和测试。
 4. 用 [test_algorithms.py](../tests/test_algorithms.py) 验证更新逻辑，再用 [test_runs.py](../tests/test_runs.py) 检查 EMT 的实际能量、力和结构。策略内无需导入计算器、BFGS 或文件写入代码。

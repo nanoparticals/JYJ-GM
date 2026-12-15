@@ -34,8 +34,8 @@ EMT / MACE 计算力和能量，BFGS 对自由原子做局部弛豫
 | `StartGenerator`、`blmin` | 生成满足组分和最近距离的随机起点 | [Surface.random_candidate](../struct_gen.py)，有次数上限，恢复元素次序 |
 | `PrepareDB`、`DataConnection` | 持久化待弛豫和已弛豫候选 | [prepare_initial](../ga_evolution.py) 和 [output.py](../utils/output.py)，沿用原项目的 ASE 轨迹和日志 |
 | BFGS、`raw_score` | 把每个结构映射成标量 | [relax_one](../evaluator.py)，存储能量和力，同时令 `raw_score = -E` |
-| `Population` 和比较器 | 选亲本、限制种群规模、减少相似个体 | [GeneticAlgorithm](../algorithms/ga.py)，内存中低能优先去重，像原脚本一样等概率抽取两个不同亲本 |
-| 切割拼接和变异选择器 | 创造新的吸附构型 | [GeneticAlgorithm._offspring](../algorithms/ga.py)，用真正的 ASE-GA 结构算子 |
+| `Population` 和比较器 | 选亲本、限制种群规模、减少相似个体 | [GeneticAlgorithm](../src/algorithms/ga.py)，内存中低能优先去重，像原脚本一样等概率抽取两个不同亲本 |
+| 切割拼接和变异选择器 | 创造新的吸附构型 | [GeneticAlgorithm._offspring](../src/algorithms/ga.py)，用真正的 ASE-GA 结构算子 |
 
 教程里 GA 选择更大的 `raw_score`，故取能量的相反数。本项目各策略直接最小化 `Candidate.energy`。两种排序一致，轨迹也保留负能量分数供 ASE-GA 工具读取。
 
@@ -49,9 +49,9 @@ EMT / MACE 计算力和能量，BFGS 对自由原子做局部弛豫
 | 启动任务 | [main.py](../main.py) 的 `main` | `config_from_args` 处理命令行覆盖项，[utils/settings.py](../utils/settings.py) 读取、迁移和校验配置 |
 | 生成结构 | [struct_gen.py](../struct_gen.py) 的 `Surface` | `initial_candidates` 读取或生成起点，`encode` 和 `decode` 连接结构与算法坐标 |
 | 评价能量 | [evaluator.py](../evaluator.py) 的 `Evaluator.evaluate` | `get_calculator` 选择计算器，`relax_one` 弛豫并保存能量和力 |
-| 运行演化 | [ga_evolution.py](../ga_evolution.py) 的 `run_search` | `prepare_initial` 弛豫共享起点，`run_algorithm` 逐轮调用选定的 [搜索策略](../algorithms/) |
+| 运行演化 | [ga_evolution.py](../ga_evolution.py) 的 `run_search` | `prepare_initial` 弛豫共享起点，`run_algorithm` 逐轮调用选定的 [搜索策略](../src/algorithms/) |
 
-选中 GA 后，可从 [algorithms/ga.py](../algorithms/ga.py) 读交叉、变异与去重逻辑。十种方法共用 [历史记录](../utils/history.py)、[结果写入](../utils/output.py) 和 [绘图](../utils/plotting.py)。添加新策略时只需要实现一轮更新，详见[算法说明](algorithms.md)。
+选中 GA 后，可从 [src/algorithms/ga.py](../src/algorithms/ga.py) 读交叉、变异与去重逻辑。十种方法共用 [历史记录](../utils/history.py)、[结果写入](../utils/output.py) 和 [绘图](../utils/plotting.py)。添加新策略时只需要实现一轮更新，详见[算法说明](algorithms.md)。
 
 如果曾在 Python 中直接导入旧版的 `evolution.run_search`，请改用 `from ga_evolution import run_search`。原始 GA 的两步接口见第 5 节。
 
