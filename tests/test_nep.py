@@ -127,3 +127,46 @@ def test_ten_optimizers_with_nep(tmp_path, monkeypatch, unep):
         np.testing.assert_allclose(
             unep.get_forces(atoms), atoms.get_forces(apply_constraint=False), atol=1e-9, rtol=0
         )
+
+
+def test_nep89_variable_cells(tmp_path):
+    """用与 Pd(100) 算例相同的 NEP89 权重复算两个不同面积的超胞。"""
+    calculators = pytest.importorskip("calorine.calculators")
+    model = download_nep.MODEL.with_name("nep89.txt")
+    if not model.is_file() or sha256(model.read_bytes()).hexdigest() != download_nep.NEP89_SHA256:
+        pytest.skip("用 python examples/download_nep.py --nep89 准备 Pd–O 算例")
+    root = tmp_path / "pd-o"
+    cfg = load_config(
+        EXAMPLE.with_name("variable_cell_pd_o_small.yaml"),
+        out=root,
+        population=5,
+        epochs=2,
+        max_relaxations=1,
+    )
+    cfg["calculator"]["model_path"] = str(model)
+    cfg["variable_cell"]["counts"] = {"Pd": [1, 1], "O": [1, 1]}
+    (winner,) = run_search(cfg)
+    meta = json.loads((root / "run.json").read_text())
+    assert meta["model_sha256"] == download_nep.NEP89_SHA256
+    assert meta["initial"] == "SiteGenerator"
+    assert winner["completed_states"] == 2
+    mu = meta["chemical_potentials_eV"]
+    calc = calculators.CPUNEP(str(model))
+    scores = []
+    for clean_path in (root / "cells").glob("*/clean.traj"):
+        clean = read(clean_path)
+        atoms = read(clean_path.parent / "Pd1O1/HS/best.traj")
+        for system in (atoms, clean):
+            assert system.get_potential_energy() == pytest.approx(
+                calc.get_potential_energy(system), abs=1e-9
+            )
+            np.testing.assert_allclose(
+                system.get_forces(apply_constraint=False),
+                calc.get_forces(system),
+                atol=1e-9,
+                rtol=0,
+            )
+        excess = atoms.get_potential_energy() - clean.get_potential_energy() - mu["Pd"] - mu["O"]
+        scores.append(excess / np.linalg.norm(np.cross(atoms.cell[0], atoms.cell[1])))
+    assert len(scores) == 2
+    assert winner["gamma_eV_A2"] == pytest.approx(min(scores), abs=1e-10)

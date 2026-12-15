@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/variable-cell]
   pull_request:
 
 permissions:
@@ -40,12 +40,16 @@ jobs:
         run: |
           python main.py --all --population 10 --epochs 3 --max-relaxations 2 --out "$RUNNER_TEMP/emt"
           python examples/verify_emt.py "$RUNNER_TEMP/emt"
-      - name: Install the ASE NEP calculator and verify the UNEP-v1 model
+      - name: Preview the Pd(100) variable-cell budget without loading a model
+        run: python main.py --config examples/variable_cell_pd_o.yaml --plan
+      - name: Install the ASE NEP calculator and verify UNEP-v1 and NEP89
         run: |
           python -m pip install -r requirements-nep.txt -c tests/constraints.txt
           python -m pip check
           python examples/download_nep.py
+          python examples/download_nep.py --nep89
           git check-ignore models/nep.txt
+          git check-ignore models/nep89.txt
           python main.py --config examples/nep.yaml --epochs 1 --max-relaxations 1 --out "$RUNNER_TEMP/nep"
-      - name: Run tests including all ten optimizers on UNEP-v1
+      - name: Test fixed and variable cells with EMT and NEP
         run: python -m pytest -q
