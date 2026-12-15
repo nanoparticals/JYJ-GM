@@ -34,4 +34,7 @@ initial.csv
 evaluations.csv
 history.csv
 summary.csv
+cells.csv
+coverage.csv
+skipped.csv
 convergence.png

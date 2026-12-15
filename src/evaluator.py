@@ -23,9 +23,9 @@ class Evaluation:
 
 
 class Evaluator:
-    def __init__(self, surface: Surface, cfg: dict):
+    def __init__(self, surface: Surface, cfg: dict, *, calc=None):
         self.surface = surface
-        self.calc = get_calculator(cfg["calculator"], surface)
+        self.calc = get_calculator(cfg["calculator"], surface) if calc is None else calc
         self.fmax = cfg["relax"]["fmax"]
         self.steps = cfg["relax"]["steps"]
 
@@ -35,6 +35,16 @@ class Evaluator:
         if reason:
             return Evaluation(reason)
 
+        result = self._optimize(start)
+        if result.atoms is not None:
+            result.atoms.info["proposal"] = x.tolist()
+        return result
+
+    def relax_slab(self) -> Evaluation:
+        """用与候选结构相同的固定层、势函数和收敛条件得到该晶胞的基底参考能。"""
+        return self._optimize(self.surface.slab, clean=True)
+
+    def _optimize(self, start: Atoms, *, clean=False) -> Evaluation:
         atoms = start.copy()
         atoms.calc = self.calc
         optimizer = BFGS(atoms, logfile=None)
@@ -49,9 +59,9 @@ class Evaluator:
 
         if not np.isfinite(energy) or not np.isfinite(forces).all():
             return Evaluation("nonfinite_result", steps=optimizer.nsteps)
-        reason = self.surface.invalid_reason(atoms)
+        reason = None if clean else self.surface.invalid_reason(atoms)
         if reason or not converged:
             return Evaluation(reason or "not_converged", None, optimizer.nsteps, energy, fmax)
-        atoms.info = dict(proposal=x.tolist(), steps=optimizer.nsteps, fmax=fmax)
+        atoms.info = dict(steps=optimizer.nsteps, fmax=fmax)
         atoms.calc = SinglePointCalculator(atoms, energy=energy, forces=forces)
         return Evaluation("accepted", atoms, optimizer.nsteps, energy, fmax)

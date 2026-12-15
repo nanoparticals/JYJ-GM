@@ -47,3 +47,17 @@ def build_optimizer(name: str, *, epochs: int, population: int, parameters: dict
         return spec.optimizer(epoch=epochs, pop_size=population, **options)
     except ValueError as exc:
         raise ValueError(f"{name} 参数有误，{exc}") from exc
+
+
+def build_optimizers(cfg: dict) -> dict[str, Optimizer]:
+    """每个晶胞和组成独立创建优化器，共用注册表、参数名和预算定义。"""
+    search = cfg["search"]
+    return {
+        name: build_optimizer(
+            name,
+            epochs=search["epochs"],
+            population=search["population"],
+            parameters=cfg["parameters"][name],
+        )
+        for name in search["algorithms"]
+    }

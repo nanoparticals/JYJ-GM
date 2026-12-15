@@ -1,9 +1,8 @@
-"""构建 fcc(111) 表面，把吸附原子坐标映射到统一的单位盒。"""
+"""把不同表面、不同超胞上的吸附原子坐标映射到统一的单位盒。"""
 
 import numpy as np
 from ase import Atoms
-from ase.build import fcc111
-from ase.constraints import FixAtoms
+from ase.geometry import get_distances
 from ase.io import read
 from ase_ga.startgenerator import StartGenerator
 from ase_ga.utilities import (
@@ -13,20 +12,19 @@ from ase_ga.utilities import (
     get_all_atom_types,
 )
 
+from .lattice import build_slab
+from .sites import SiteGenerator
+
+
+class NoInitialPool(RuntimeError):
+    """当前晶胞与组成未能形成足够的合格起点。"""
+
 
 class Surface:
     """原子的顺序始终为基底在前、吸附物在后。每个吸附原子对应三个搜索变量。"""
 
-    def __init__(self, cfg: dict, seed: int):
-        self.slab = fcc111(
-            cfg["element"],
-            size=tuple(cfg["size"]),
-            vacuum=cfg["vacuum"],
-            orthogonal=cfg["orthogonal"],
-        )
-        fixed = np.isin(self.slab.get_tags(), cfg["fixed_layers"])
-        if fixed.any():
-            self.slab.set_constraint(FixAtoms(mask=fixed))
+    def __init__(self, cfg: dict, seed: int, *, slab: Atoms | None = None):
+        self.slab = build_slab(cfg) if slab is None else slab.copy()
         self.adsorbates = Atoms(cfg["adsorbates"])
         self.n = len(self.adsorbates)
         self.adsorbates.set_tags(self.slab.get_tags().max() + 1 + np.arange(self.n))
@@ -35,6 +33,7 @@ class Surface:
         a, b = cfg["scale"]
         low, high = cfg["height"]
         self.top = self.slab.positions[:, 2].max()
+        self.floor = max(0.0, self.top + cfg["relaxed_min_height"])
         self.origin = np.array([0, 0, self.top + low])
         self.basis = np.array([a * self.slab.cell[0], b * self.slab.cell[1], [0, 0, high - low]])
         self.inverse = np.linalg.inv(self.basis)
@@ -42,13 +41,26 @@ class Surface:
 
         types = get_all_atom_types(self.slab, self.adsorbates.numbers)
         self.distances = closest_distances_generator(types, cfg["distance_ratio"])
-        self.generator = StartGenerator(
-            self.slab,
-            cfg["adsorbates"],
-            self.distances,
-            box_to_place_in=[self.origin, self.basis],
-            rng=np.random.RandomState(seed),
-        )
+        self.contact_limits = None
+        if cfg["repair_contacts"]:
+            # 每行对应一个活性原子。前 n 列为活性区，其余为基底，排除原子自身。
+            active = self.adsorbates.numbers
+            all_numbers = np.r_[active, self.slab.numbers]
+            self.contact_limits = np.array(
+                [[self.distances[i, j] for j in all_numbers] for i in active]
+            )
+            np.fill_diagonal(self.contact_limits, 0)
+        rng = np.random.RandomState(seed)
+        if cfg["initialization"] == "delaunay":
+            self.generator = SiteGenerator(self, rng)
+        else:
+            self.generator = StartGenerator(
+                self.slab,
+                cfg["adsorbates"],
+                self.distances,
+                box_to_place_in=[self.origin, self.basis],
+                rng=rng,
+            )
 
     def _assemble(self, positions: np.ndarray) -> Atoms:
         """每次从相同的干净表面开始，弛豫后的基底位移不会传给下一次搜索。"""
@@ -71,10 +83,42 @@ class Surface:
         q[outside] = 1 - np.abs(1 - q[outside] % 2)
         return q.ravel()
 
+    def correct(self, x: np.ndarray) -> np.ndarray:
+        """只修正提案坐标。弛豫前后仍由 invalid_reason 按相同的距离标准筛选。"""
+        x = self.bound(x)
+        if self.contact_limits is None or not np.isfinite(x).all():
+            return x
+        for _ in range(10):
+            active = self.origin + x.reshape(self.n, 3) @ self.basis
+            vectors, lengths = get_distances(
+                active,
+                np.vstack((active, self.slab.positions)),
+                cell=self.slab.cell,
+                pbc=self.slab.pbc,
+            )
+            i, j = np.where(lengths < self.contact_limits)
+            if not len(i):
+                break
+            # 最近周期镜像间的重叠量由两原子平分，碰到基底时只移动活性原子。
+            d = lengths[i, j]
+            direction = vectors[i, j] / np.maximum(d[:, None], 1e-12)
+            same = d < 1e-12
+            direction[same, 0] = np.sign(j[same] - i[same])
+            gap = 1.02 * self.contact_limits[i, j] - d
+            gap[j < self.n] *= 0.5
+            np.add.at(active, i, -gap[:, None] * direction)
+            x = self.bound((active - self.origin) @ self.inverse)
+        return x
+
     def random_candidate(self) -> Atoms:
+        if isinstance(self.generator, SiteGenerator):
+            positions = self.generator.sample()
+            if positions is None:
+                raise NoInitialPool("可用吸附位点不足，请检查放置盒、原子数和最小间距")
+            return self._assemble(positions)
         atoms = self.generator.get_new_candidate(maxiter=10_000)
         if atoms is None:
-            raise RuntimeError("无法生成起点，请检查放置盒大小、原子数和最小间距")
+            raise NoInitialPool("无法生成起点，请检查放置盒大小、原子数和最小间距")
         # StartGenerator 会把同元素分组，按配置还原顺序，使第 i 组坐标的元素始终一致。
         top = atoms[-self.n :]
         order = []
@@ -113,7 +157,7 @@ class Surface:
             return "nonfinite_positions"
         ads = atoms[-self.n :]
         z = ads.positions[:, 2]
-        if z.min() <= self.top or z.max() >= self.slab.cell[2, 2]:
+        if z.min() <= self.floor or z.max() >= self.slab.cell[2, 2]:
             return "outside_surface"
         ads.wrap()
         if atoms_too_close(ads, self.distances) or atoms_too_close_two_sets(

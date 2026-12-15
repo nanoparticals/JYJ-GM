@@ -7,6 +7,7 @@ import yaml
 from ase.data import atomic_numbers
 
 from .algorithms import ALGORITHMS
+from .lattice import FACETS, validate_matrix
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
 
@@ -45,6 +46,9 @@ def positive(x):
 
 def validate(cfg: dict) -> None:
     search, surface = cfg["search"], cfg["surface"]
+    variable = cfg["variable_cell"]
+    if type(variable["enabled"]) is not bool:
+        raise ValueError("variable_cell.enabled 需要布尔值")
     names = search["algorithms"]
     if (
         not isinstance(names, list)
@@ -58,6 +62,8 @@ def validate(cfg: dict) -> None:
         ("epochs", search["epochs"]),
         ("steps", cfg["relax"]["steps"]),
     ):
+        if variable["enabled"] and key in ("population", "epochs") and value == "auto":
+            continue
         if type(value) is not int or value < 1:
             raise ValueError(f"{key} 应为正整数")
     limit = search["max_relaxations"]
@@ -87,7 +93,24 @@ def validate(cfg: dict) -> None:
         or any(type(n) is not int or n < 1 for n in size)
     ):
         raise ValueError("surface.size 应包含三个正整数")
-    if type(surface["orthogonal"]) is not bool or (surface["orthogonal"] and size[1] % 2):
+    if not isinstance(surface["facet"], str) or surface["facet"] not in FACETS:
+        raise ValueError(f"surface.facet 可选 {', '.join(FACETS)}")
+    if surface["initialization"] not in ("random", "delaunay"):
+        raise ValueError("surface.initialization 可选 random 或 delaunay")
+    if type(surface["repair_contacts"]) is not bool:
+        raise ValueError("surface.repair_contacts 需要布尔值")
+    if surface["matrix"] is not None:
+        validate_matrix(surface["matrix"])
+        if variable["enabled"]:
+            raise ValueError(
+                "可变晶胞请将矩阵写入 variable_cell.matrices，保留 surface.matrix 为 null"
+            )
+    fixed_111 = (
+        surface["facet"] == "fcc111" and surface["matrix"] is None and not variable["enabled"]
+    )
+    if type(surface["orthogonal"]) is not bool or (
+        fixed_111 and surface["orthogonal"] and size[1] % 2
+    ):
         raise ValueError("orthogonal 应为布尔值，正交 fcc111 表面要求第二个尺寸为偶数")
     if not isinstance(layers, list) or any(
         type(i) is not int or not 1 <= i <= size[2] for i in layers
@@ -96,13 +119,15 @@ def validate(cfg: dict) -> None:
     symbols = surface["adsorbates"]
     if (
         not isinstance(symbols, list)
-        or not symbols
+        or (not symbols and not (variable["enabled"] and variable["counts"]))
         or any(
             not isinstance(s, str) or not atomic_numbers.get(s)
             for s in [surface["element"], *symbols]
         )
     ):
         raise ValueError("element 和 adsorbates 需要有效的元素符号")
+    if variable["enabled"]:
+        _validate_cells(variable, symbols)
     if not positive(surface["distance_ratio"]) or not positive(surface["vacuum"]):
         raise ValueError("distance_ratio 和 vacuum 应为有限正数")
     for key in ("height", "scale"):
@@ -110,6 +135,9 @@ def validate(cfg: dict) -> None:
         if not isinstance(pair, list) or len(pair) != 2 or not all(map(positive, pair)):
             raise ValueError(f"surface.{key} 需要两个有限正数")
     low, high = surface["height"]
+    floor = surface["relaxed_min_height"]
+    if type(floor) not in (int, float) or not isfinite(floor) or floor > low:
+        raise ValueError("surface.relaxed_min_height 需要不高于起始高度下界的有限数")
     if not low < high <= surface["vacuum"] or max(surface["scale"]) > 1:
         raise ValueError("放置盒超出晶胞，请核对 height、scale 和 vacuum")
     directory = cfg["output"]["directory"]
@@ -119,3 +147,53 @@ def validate(cfg: dict) -> None:
         or type(cfg["output"]["plot"]) is not bool
     ):
         raise ValueError("output.directory 需要非空路径，plot 需要布尔值")
+
+
+def _validate_cells(options: dict, symbols: list) -> None:
+    """检查矩阵、组成和化学势。null 上界在各个晶胞内按面积倍率展开。"""
+    limits, matrices = options["area_range"], options["matrices"]
+    if limits is not None and (
+        not isinstance(limits, list)
+        or len(limits) != 2
+        or any(type(n) is not int for n in limits)
+        or not 1 <= limits[0] <= limits[1]
+    ):
+        raise ValueError("variable_cell.area_range 需要递增的正整数区间或 null")
+    if not isinstance(matrices, list) or (limits is None and not matrices):
+        raise ValueError("variable_cell.matrices 需要矩阵列表，须指定矩阵或面积范围")
+    for matrix in matrices:
+        validate_matrix(matrix)
+
+    counts = options["counts"]
+    if counts is not None:
+        if not isinstance(counts, dict) or not counts:
+            raise ValueError("variable_cell.counts 需要按元素指定原子数范围")
+        for element, bounds in counts.items():
+            if (
+                not atomic_numbers.get(element)
+                or not isinstance(bounds, list)
+                or len(bounds) != 2
+                or type(bounds[0]) is not int
+                or bounds[0] < 0
+                or (
+                    bounds[1] is not None
+                    and (type(bounds[1]) is not int or bounds[1] < max(1, bounds[0]))
+                )
+            ):
+                raise ValueError(f"请检查 variable_cell.counts.{element} 的元素和数量范围")
+    potentials = options["chemical_potentials"]
+    if potentials is not None and (
+        not isinstance(potentials, dict)
+        or set(potentials) != set(counts or symbols)
+        or any(
+            mu != "bulk" and (type(mu) not in (float, int) or not isfinite(mu))
+            for mu in potentials.values()
+        )
+    ):
+        raise ValueError("variable_cell.chemical_potentials 应为每种活性元素指定 eV 数值或 bulk")
+
+    k, weight = options["top_k"], options["exploration"]
+    if k is not None and (type(k) is not int or k < 1):
+        raise ValueError("variable_cell.top_k 需要正整数或 null")
+    if type(weight) not in (int, float) or not isfinite(weight) or weight < 0 or (weight and not k):
+        raise ValueError("exploration 应为非负有限数，启用时请同时设置 top_k")

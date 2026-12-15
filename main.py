@@ -8,6 +8,7 @@ import yaml
 from src.algorithms import ALGORITHMS
 from src.config import load_config
 from src.search import run_search
+from src.variable_cell import print_plan
 
 
 def main(argv=None):
@@ -24,11 +25,14 @@ def main(argv=None):
     )
     group.add_argument("--all", action="store_true", help="依次运行全部十种算法")
     parser.add_argument("--list-algorithms", action="store_true", help="列出算法名和上游类名")
+    parser.add_argument("--plan", action="store_true", help="预览可变晶胞、组成数量和预算")
     parser.add_argument("--population", type=int, help="各算法的种群大小")
     parser.add_argument("--epochs", type=int, help="演化轮数")
     parser.add_argument("--max-relaxations", type=int, help="每种算法的新增弛豫预算")
     parser.add_argument("--seed", type=int, help="起点生成和演化的随机种子")
-    parser.add_argument("--initial", type=Path, help="复用未弛豫的 initial.traj")
+    parser.add_argument(
+        "--initial", type=Path, help="固定晶胞给 initial.traj，可变晶胞给已有结果目录"
+    )
     parser.add_argument("--out", type=Path, help="结果目录")
     args = parser.parse_args(argv)
     if args.list_algorithms:
@@ -46,11 +50,20 @@ def main(argv=None):
             seed=args.seed,
             max_relaxations=args.max_relaxations,
         )
+        if args.plan:
+            print_plan(cfg)
+            return
         results = run_search(cfg, args.initial)
     except (OSError, ValueError, RuntimeError, ImportError, yaml.YAMLError) as exc:
         parser.error(str(exc))
 
     for row in results:
+        if "gamma_eV_A2" in row:
+            print(
+                f"{row['algorithm']:5} 最低表面巨势 {row['gamma_eV_A2']:.6f} eV/Å²，"
+                f"晶胞 {row['matrix']}，组成 {row['composition']}"
+            )
+            continue
         print(
             f"{row['algorithm']:5} 最低总能量 {row['best_eV']:.6f} eV，"
             f"较初始最低值变化 {row['delta_eV']:+.6f} eV"

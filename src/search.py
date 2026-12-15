@@ -9,10 +9,11 @@ from mealpy import FloatVar, Problem
 from mealpy.utils.termination import Termination
 from threadpoolctl import threadpool_limits
 
-from .algorithms import build_optimizer
+from .algorithms import build_optimizers
 from .evaluator import Evaluator
-from .results import RunLog, append_row, measurements, plot_curves, save_run
-from .surface import Surface
+from .results import RunLog, append_row, measurements, plot_curves, run_metadata, save_run
+from .surface import NoInitialPool, Surface
+from .variable_cell import search_cells
 
 # 无效结构只能参与优化器内部的排序。使用有限数以免轮盘赌归一化出现 inf/inf。
 PENALTY = 1e30
@@ -32,7 +33,7 @@ def prepare_initial(evaluator: Evaluator, size: int, root: Path, path=None) -> l
         if len(raw) == size:
             break
     if len(raw) != size:
-        raise RuntimeError(
+        raise NoInitialPool(
             f"仅 {len(raw)}/{size} 个起点合格，请检查 {root / 'initial.csv'} 和 relax.steps"
         )
     write(root / "initial.traj", raw)
@@ -60,7 +61,7 @@ class SurfaceProblem(Problem):
         return self.limit is not None and self.log.relaxations >= self.limit
 
     def correct_solution(self, x):
-        return self.evaluator.surface.bound(x)
+        return self.evaluator.surface.correct(x)
 
     def obj_func(self, x):
         # solve 会先访问起点。直接使用已有能量，后续重复提案也不重复弛豫。
@@ -108,36 +109,37 @@ class Checkpoint(Termination):
 
 
 def run_search(cfg: dict, initial=None) -> list[dict]:
-    """先完成配置和输出路径检查，再依次执行共享初始化、搜索和汇总。"""
-    search = cfg["search"]
-    models = {
-        name: build_optimizer(
-            name,
-            epochs=search["epochs"],
-            population=search["population"],
-            parameters=cfg["parameters"][name],
-        )
-        for name in search["algorithms"]
-    }
+    """固定晶胞与可变晶胞共用同一套起点、优化器和评价流程。"""
     root = Path(cfg["output"]["directory"])
     if root.exists() and (not root.is_dir() or any(root.iterdir())):
         raise FileExistsError(f"结果目录 {root} 非空，请用 --out 指定新目录")
-    if initial is not None and not Path(initial).is_file():
+    if initial is not None and not Path(initial).exists():
         raise FileNotFoundError(f"找不到初始轨迹 {initial}")
-
-    evaluator = Evaluator(Surface(cfg["surface"], search["seed"]), cfg)
-    root.mkdir(parents=True, exist_ok=True)
-    save_run(root, cfg, models, initial)
-    runs = []
     # BFGS 反复分解小矩阵，只在本次计算中限制 BLAS 线程。
     with threadpool_limits(limits=1, user_api="blas"):
-        starts = prepare_initial(evaluator, search["population"], root, initial)
-        for name, model in models.items():
-            log = RunLog(root, name, starts)
-            problem = SurfaceProblem(evaluator, starts, log, search["max_relaxations"])
-            problem.solve(model, search["seed"])
-            append_row(root / "summary.csv", log.history[-1])
-            runs.append(log)
+        if cfg["variable_cell"]["enabled"]:
+            return search_cells(cfg, initial, run_state)
+        if initial is not None and not Path(initial).is_file():
+            raise ValueError("固定晶胞的 --initial 需要 initial.traj 文件")
+        evaluator = Evaluator(Surface(cfg["surface"], cfg["search"]["seed"]), cfg)
+        return run_state(cfg, initial, evaluator, run_metadata(cfg))
+
+
+def run_state(cfg, initial, evaluator, metadata) -> list[dict]:
+    """在给定的晶胞、组成和计算器下比较各算法，每个算法使用独立的缓存。"""
+    root = Path(cfg["output"]["directory"])
+    search = cfg["search"]
+    models = build_optimizers(cfg)
+    root.mkdir(parents=True, exist_ok=True)
+    save_run(root, cfg, initial, metadata)
+    runs = []
+    starts = prepare_initial(evaluator, search["population"], root, initial)
+    for name, model in models.items():
+        log = RunLog(root, name, starts)
+        problem = SurfaceProblem(evaluator, starts, log, search["max_relaxations"])
+        problem.solve(model, search["seed"])
+        append_row(root / "summary.csv", log.history[-1])
+        runs.append(log)
 
     if cfg["output"]["plot"]:
         plot_curves(root / "convergence.png", runs)

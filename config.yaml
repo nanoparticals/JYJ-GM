@@ -1,14 +1,29 @@
 # Au₂Pt₂ / Au(111)。长度单位 Å，能量 eV，力 eV/Å。
 surface:
   element: Au
+  facet: fcc111                # fcc100、fcc110、fcc111
   size: [4, 4, 2]
   orthogonal: true
+  matrix: null                 # 指定单个 2×2 整数矩阵时，size 只提供层数
   vacuum: 10.0
   fixed_layers: [2]             # 从表面向下编号，最上层为 1
   adsorbates: [Au, Au, Pt, Pt]  # 每个符号对应一个吸附原子
+  initialization: random       # random 用 ASE-GA 随机放置，delaunay 从周期吸附位点取样
   height: [2.0, 5.0]           # 弛豫前，距干净表面的高度范围
+  relaxed_min_height: 0.0       # 弛豫后相对基底顶层的高度下界，可取负值允许进入次表层
   scale: [1.0, 1.0]            # 面内放置范围占两个晶胞矢量的比例
   distance_ratio: 0.7          # 原子间距筛选系数，以两原子的共价半径之和为基准
+  repair_contacts: false       # 高覆盖度时可先移开过近的活性原子，再按相同间距做检查
+
+# 可变晶胞。按面积倍率从小到大搜索，各晶胞内沿用下方同一组算法和参数。
+variable_cell:
+  enabled: false
+  area_range: [4, 5]           # 自动枚举的面积倍率范围，含两端。设为 null 可只用指定矩阵
+  matrices: []                 # 另加的面内变换矩阵，如 [[[2, 1], [-1, 2]]]
+  counts: null                 # 默认沿用 adsorbates，也可写 {Au: [1, 2], Pt: [1, 2]}
+  chemical_potentials: null    # 默认取同一计算器的块体每原子能量，也可按元素给出 eV
+  top_k: null                  # 默认遍历全部组成，设置整数可用已算结果筛选后续组成
+  exploration: 0.0             # 大于 0 时，给预测不确定度高的组成更多探索机会
 
 search:
   algorithms: [HS]             # 单个用 [HS]，多个用 [HS, GA, PSO]，全部用 --all

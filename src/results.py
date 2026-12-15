@@ -9,7 +9,7 @@ from pathlib import Path
 from ase.io import Trajectory, write
 
 from . import __version__
-from .algorithms import HASGO_COMMIT
+from .algorithms import ALGORITHMS, HASGO_COMMIT
 from .evaluator import Evaluation
 
 
@@ -22,7 +22,8 @@ def append_row(path: Path, row: dict):
         writer.writerow(row)
 
 
-def save_run(root, cfg, models, initial):
+def run_metadata(cfg):
+    """一次搜索只读取一次版本号和权重摘要，供各晶胞与组成共用。"""
     packages = ["ase", "ase-ga", "mealpy", "numpy", "scipy", "PyYAML"]
     calculator = cfg["calculator"]
     if calculator["name"] == "mace":
@@ -30,16 +31,22 @@ def save_run(root, cfg, models, initial):
     elif calculator["name"] == "nep":
         packages.append("calorine")
     data = {
-        "config": cfg,
-        "optimizers": {key: type(model).__name__ for key, model in models.items()},
+        "optimizers": {k: ALGORITHMS[k].optimizer.__name__ for k in cfg["search"]["algorithms"]},
         "hasgo_commit": HASGO_COMMIT,
         "versions": {"JYJ-GM": __version__, **{name: version(name) for name in packages}},
-        "initial": str(initial) if initial else "StartGenerator",
     }
     # 同名 nep.txt 可能对应不同训练结果，记录权重摘要便于复算。
     if calculator["name"] == "nep":
         with Path(calculator["model_path"]).expanduser().open("rb") as stream:
             data["model_sha256"] = file_digest(stream, "sha256").hexdigest()
+    return data
+
+
+def save_run(root, cfg, initial, metadata, *, chemical_potentials=None):
+    source = "SiteGenerator" if cfg["surface"]["initialization"] == "delaunay" else "StartGenerator"
+    data = dict(metadata, config=cfg, initial=str(initial) if initial else source)
+    if chemical_potentials is not None:
+        data["chemical_potentials_eV"] = chemical_potentials
     (root / "run.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
