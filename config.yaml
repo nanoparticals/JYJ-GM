@@ -1,63 +1,38 @@
-# Au₂Pt₂ / Au(111) 示例。长度单位 Å，能量 eV，力 eV/Å。
-# 复制为 my.yaml 后运行 python main.py --config my.yaml --out runs/custom
-slab:
+# Au₂Pt₂ / Au(111)。长度单位 Å，能量 eV，力 eV/Å。
+surface:
   element: Au
   size: [4, 4, 2]
-  vacuum: 10.0
   orthogonal: true
-  fix_tag_list: [2]           # fcc111 从表面往下数，最上层的 tag 是 1
-
-adsorb:
-  species: [79, 79, 78, 78]   # 原子序数，也可写 [Au, Au, Pt, Pt]
-
-placement_box:
-  z_offset: 2.0              # 从干净表面的最高点向上量
-  v1_scale: 1.0              # 沿晶胞第一、第二个面内矢量的比例
-  v2_scale: 1.0
-  v3_height: 3.0
+  vacuum: 10.0
+  fixed_layers: [2]             # 从表面向下编号，最上层为 1
+  adsorbates: [Au, Au, Pt, Pt]  # 每个符号对应一个吸附原子
+  height: [2.0, 5.0]           # 弛豫前，距干净表面的高度范围
+  scale: [1.0, 1.0]            # 面内放置范围占两个晶胞矢量的比例
+  distance_ratio: 0.7          # 原子间距筛选系数，以两原子的共价半径之和为基准
 
 search:
-  algorithms: [GA]           # 多算法可写 [GA, PSO]，完整列表见 python main.py --list-algorithms
-  seed: 12345                # 控制起点生成和各算法的随机采样
-  population_size: 20        # 复用 --initial 时须等于输入轨迹的帧数
-  epochs: 20                 # 0 轮只生成、弛豫并保存初始种群
-  max_relaxations: null      # 每种算法的新增 BFGS 上限，不含共享起点。null 表示只限制轮数
-  ratio_covalent: 0.7        # 两原子共价半径之和乘这个比例，作为提案最小间距
-  max_init_attempts: 10000   # StartGenerator 构造单个结构时的随机放置次数上限
+  algorithms: [HS]             # 例如 [HS, GA, PSO]，也可用命令行 --all
+  population: 10               # 共享起点数和每种算法的种群大小
+  epochs: 3
+  seed: 12345
+  max_relaxations: null        # 每种算法的新增弛豫预算，null 表示按轮数运行
 
-ga:
-  mutation_probability: 0.3
-  offspring_per_epoch: 1     # 保留原脚本每轮一个子代的做法
-
-# 其余算法采用归一化的放置盒坐标，参数含义见 docs/algorithms.md。
-hs:   {memory_rate: 0.95, pitch_rate: 0.05, bandwidth: 0.05, damping: 0.999}
-bbo:  {mutation_probability: 0.01, elites: 2}
-igwo: {a_min: 0.02, a_max: 2.2}
-pso:  {inertia_min: 0.4, inertia_max: 0.9, learning: 1.2, refresh: 7}
-mvo:  {wep_min: 0.2, wep_max: 1.0}
-abc:  {limit: 25}
-acor: {samples: 25, q: 0.5, zeta: 1.0}
+# 按算法简称设置参数。默认值见 src/algorithms/__init__.py。
+parameters:
+  HS: {fw_para: 0.05}
+  GA: {pc: 0.95, pm: 0.025}
+  PSO: {c_local: 1.2}
 
 relax:
   fmax: 0.05
-  max_step: 500              # 原脚本为 100；达到步数上限不等于收敛
-  require_converged: true    # 为 true 时不让未达标的候选进入种群或最优记录
-
-comparator:                  # 用在 GA 选亲本前的结构去重
-  pair_cor_cum_diff: 0.015
-  pair_cor_max: 0.7
-  dE: 0.02
-  mic: true                  # 比较周期表面上跨越胞边界的距离
-
-io:
-  pop_init_traj: pop_init.traj
-  outdir: ./out
-  save_generations: true     # 保留 gen_*.traj 和 opt_*.traj；长计算可关闭
-  plot: true
+  steps: 500                   # 单次 BFGS 的步数预算
 
 calculator:
-  name: emt
-  # 切换为 mace 时需指定本地模型文件和设备
-  # model_path: /path/to/model.model
-  # device: cpu
-  # default_dtype: float64
+  name: emt                    # 使用本地模型时填 mace
+  model_path: null
+  device: cpu
+  dtype: float64
+
+output:
+  directory: runs/search
+  plot: true
