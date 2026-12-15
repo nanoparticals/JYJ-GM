@@ -6,11 +6,53 @@ from pathlib import Path
 import yaml
 
 from algorithms import ALGORITHMS
-from evolution import run_search
-from settings import load_config
+from ga_evolution import run_search
+from utils.settings import load_config
 
 
 def main(argv=None):
+    """读取配置，执行搜索，打印各算法的最低能量。"""
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.list_algorithms:
+        for name, algorithm in ALGORITHMS.items():
+            print(f"{name:5} {algorithm.__name__}")
+        return
+
+    try:
+        cfg = config_from_args(args)
+        summary = run_search(cfg, args.initial)
+    except (OSError, ValueError, RuntimeError, ImportError, yaml.YAMLError) as exc:
+        parser.error(str(exc))
+
+    for row in summary:
+        print(
+            f"{row['algorithm']:5} 最低总能量 {row['best_E']:.6f} eV，"
+            f"相对初始最低值 {row['delta_E']:+.6f} eV"
+        )
+    print(f"结果目录 {Path(cfg['io']['outdir']).resolve()}")
+
+
+def config_from_args(args) -> dict:
+    """只覆盖命令行显式给出的参数，其他设置沿用 YAML。"""
+    search = {}
+    if args.all or args.algorithms:
+        search["algorithms"] = list(ALGORITHMS) if args.all else args.algorithms
+    for key, value in (
+        ("epochs", args.epochs),
+        ("population_size", args.population),
+        ("seed", args.seed),
+        ("max_relaxations", args.max_relaxations),
+    ):
+        if value is not None:
+            search[key] = value
+    cfg = load_config(args.config, search_overrides=search)
+    if args.out is not None:
+        cfg["io"].update(outdir=str(args.out), pop_init_traj=str(args.out / "pop_init.traj"))
+    return cfg
+
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="在同一批 ASE 初始结构上运行全局优化")
     parser.add_argument("--config", default="config.yaml", help="YAML 参数文件")
     selection = parser.add_mutually_exclusive_group()
@@ -30,37 +72,7 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, help="初始生成与搜索的随机种子")
     parser.add_argument("--initial", type=Path, help="复用已有的未弛豫 pop_init.traj")
     parser.add_argument("--out", type=Path, help="新结果目录，同时将初始轨迹放在该目录内")
-    args = parser.parse_args(argv)
-    if args.list_algorithms:
-        for name, algorithm in ALGORITHMS.items():
-            print(f"{name:5} {algorithm.__name__}")
-        return
-
-    try:
-        search = {}
-        if args.all or args.algorithms:
-            search["algorithms"] = list(ALGORITHMS) if args.all else args.algorithms
-        for key, value in (
-            ("epochs", args.epochs),
-            ("population_size", args.population),
-            ("seed", args.seed),
-            ("max_relaxations", args.max_relaxations),
-        ):
-            if value is not None:
-                search[key] = value
-        cfg = load_config(args.config, search_overrides=search)
-        if args.out is not None:
-            cfg["io"].update(outdir=str(args.out), pop_init_traj=str(args.out / "pop_init.traj"))
-        summary = run_search(cfg, args.initial)
-    except (OSError, ValueError, RuntimeError, ImportError, yaml.YAMLError) as exc:
-        parser.error(str(exc))
-
-    for row in summary:
-        print(
-            f"{row['algorithm']:5} 最低总能量 {row['best_E']:.6f} eV，"
-            f"相对初始最低值 {row['delta_E']:+.6f} eV"
-        )
-    print(f"结果目录 {Path(cfg['io']['outdir']).resolve()}")
+    return parser
 
 
 if __name__ == "__main__":

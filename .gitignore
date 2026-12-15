@@ -16,9 +16,18 @@ __pycache__/
 *.pth
 *.ckpt
 *.safetensors
-out/
-runs/*
-!runs/verified/
-!runs/extended/
-/pop_init.traj
 *.zip
+
+# 计算结果只保留在本机，包括 --out 指定其他目录时生成的文件。
+out/
+runs/
+*.traj
+*.extxyz
+energy.log
+run.json
+initial_evaluations.csv
+evaluations.csv
+curves.csv
+relaxations.csv
+summary.csv
+convergence.png

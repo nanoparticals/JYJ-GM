@@ -1,5 +1,6 @@
 """Au(111) 等 fcc 表面的建模，以及吸附原子坐标和搜索变量之间的转换。"""
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
@@ -7,7 +8,7 @@ from ase import Atoms
 from ase.build import fcc111
 from ase.constraints import FixAtoms
 from ase.geometry import find_mic
-from ase.io import write
+from ase.io import read, write
 from ase_ga.startgenerator import StartGenerator
 from ase_ga.utilities import (
     atoms_too_close,
@@ -82,6 +83,26 @@ class Surface:
         for z in self.species:
             order.append(next(i for i in np.flatnonzero(top.numbers == z) if i not in order))
         return self._assemble(top.positions[order])
+
+    def initial_candidates(self, size: int, path=None, *, refill=False) -> Iterator[Atoms]:
+        """依次提供未弛豫的起点。显式指定的初始轨迹固定，旧版两步调用允许补采。"""
+        supplied = []
+        if path is not None:
+            supplied = read(path, index=":", format="traj")
+            if len(supplied) != size:
+                raise ValueError(f"初始轨迹含 {len(supplied)} 帧，与 population_size={size} 不同")
+            # 开始昂贵的局部弛豫前，先检查整批结构。
+            supplied = [self.check_initial(atoms) for atoms in supplied]
+            yield from supplied
+            if not refill:
+                return
+
+        # 两步调用会重启相同随机序列，补采时跳过已提交过的结构。
+        previous = {atoms.positions.tobytes() for atoms in supplied}
+        for _ in range(3 * size - len(supplied)):
+            atoms = self.random_candidate()
+            if atoms.positions.tobytes() not in previous:
+                yield atoms
 
     def _assemble(self, xyz: np.ndarray) -> Atoms:
         """从相同的基底和吸附部分模板出发，保证层号与原子顺序一致。"""
@@ -161,7 +182,7 @@ class Surface:
 
 def generate_initial_population(cfg: dict) -> Atoms:
     """兼容原来单独生成 pop_init.traj 的调用方式。"""
-    from settings import normalize_config
+    from utils.settings import normalize_config
 
     cfg = normalize_config(cfg)
     surface = Surface(cfg)

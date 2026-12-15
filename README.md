@@ -3,15 +3,11 @@
 [![Tests](https://github.com/nanoparticals/JYJ-GM/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/nanoparticals/JYJ-GM/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-276749.svg)](LICENSE)
 
-**从同一批吸附构型出发，比较十种全局搜索算法能找到多低的能量、需要多少次局部弛豫。** JYJ-GM 用 ASE 构建周期性金属表面，用 BFGS 弛豫候选结构，记录每次尝试的能量、力和计算步数。
-
-默认算例为 **Au₂Pt₂ / Au(111)**。全局算法搜索四个吸附原子的位置，局部弛豫允许它们和金表层一起移动，底层固定。默认 EMT 在 CPU 上运行，无需模型权重。也可接入本地 MACE 模型。
-
-[从 ASE-GA 教程读代码](docs/walkthrough.md) · [十种算法与参数](docs/algorithms.md) · [输出文件与 MACE 配置](docs/results.md) · [实验与验证记录](docs/validation.md)
+在金属表面寻找低能吸附构型。默认体系为 **Au₂Pt₂ / Au(111)**。全局搜索改变四个吸附原子的位置，BFGS 弛豫吸附原子和金表层，金底层固定。默认使用 CPU 上的 EMT 计算器，也可接入本地 MACE 模型。
 
 ## 快速开始
 
-推荐 Python 3.12。以下命令用 6 个共享起点分别运行两轮遗传算法和粒子群搜索，每种算法最多新增 6 次 BFGS 弛豫。
+推荐使用 Python 3.12。下面的命令克隆项目、安装依赖，然后用遗传算法搜索两轮。
 
 ```bash
 git clone https://github.com/nanoparticals/JYJ-GM.git
@@ -19,39 +15,26 @@ cd JYJ-GM
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python main.py --algorithms GA PSO --population 6 --epochs 2 --max-relaxations 6 --out runs/quick
+python main.py --population 6 --epochs 2 --out runs/quick
 ```
 
-Windows PowerShell 用 `.venv\Scripts\Activate.ps1` 激活环境。其余命令在仓库根目录执行。
+Windows PowerShell 使用 `.venv\Scripts\Activate.ps1` 激活环境。运行后，打开 `runs/quick/best.traj` 查看最低能量构型，`energy.log` 查看逐轮能量，`convergence.png` 查看收敛曲线。重新运行时请用 `--out` 选择新目录。
 
-先打开 `runs/quick/summary.csv` 查看两种算法的最低总能量和弛豫次数，再看 `runs/quick/convergence.png`。各自的最低能量结构在 `GA/best.traj` 和 `PSO/best.traj`。用 ASE 可以直接读出已经保存的能量、最大力与收敛状态。
+不带参数运行 `python main.py` 会读取 [config.yaml](config.yaml)，默认使用 20 个起点运行 20 轮 GA，每轮尝试一个子代，结果写入 `out/`。
 
-```python
-from ase.io import read
+## 项目结构
 
-for name in ("GA", "PSO"):
-    atoms = read(f"runs/quick/{name}/best.traj")
-    print(name, atoms.get_potential_energy(), atoms.info["fmax"], atoms.info["converged"])
-```
+| 文件 | 职责 |
+| --- | --- |
+| [config.yaml](config.yaml) | 设置表面、吸附元素、放置盒、算法、计算器与收敛条件 |
+| [main.py](main.py) | 读取配置，处理命令行选项，启动搜索 |
+| [struct_gen.py](struct_gen.py) | 构建基底，生成或读取起点，检查周期边界与原子间距 |
+| [evaluator.py](evaluator.py) | 加载 EMT 或 MACE，执行 BFGS，保存能量和力 |
+| [ga_evolution.py](ga_evolution.py) | 弛豫共享起点，调用各算法逐轮演化，汇总结果 |
 
-重复运行时用 `--out` 指向新目录。程序会保护已有结果。只想先看一份完整实验，可以直接浏览仓库中的 [汇总表](runs/verified/summary.csv) 和 [GA 最低结构](runs/verified/GA/best.extxyz)。
+想修改搜索方法，先看 [algorithms/](algorithms/) 中对应的文件。配置校验、历史记录、输出和绘图集中在 [utils/](utils/)。原有的 `generate_initial_population(cfg)` 和 `run_ga_evolution(cfg)` 仍可分两步调用，见 [ASE-GA 教程与代码导读](docs/walkthrough.md)。
 
-## 怎样比较十种算法
-
-```bash
-python main.py --config examples/compare.yaml --out runs/compare
-python examples/verify_emt.py runs/compare
-```
-
-[对比配置](examples/compare.yaml)固定随机种子 12345，十种算法共用 8 个已弛豫的起点。每种算法最多新增 30 次 BFGS 或运行 20 轮，先达到的条件生效。第二条命令用独立的 EMT 计算器逐帧复算能量和力，不改写结果。
-
-![十种算法搜索 Au₂Pt₂ / Au(111) 的能量变化，左图按轮数，右图按新增 BFGS 次数](runs/verified/convergence.png)
-
-图中 ΔE 是截至当前找到的最低总能量减去共享起点的最低总能量。在[这次计算](runs/verified/)中，起点最低值为 9.219951 eV，ACOR 找到 8.925862 eV，降低了 0.294089 eV。十种算法都用了 30 次新增弛豫，其中 GA 用了 1,140 步，ACOR 用了 4,084 步。评估计算成本时也要看 `steps`。
-
-**如何解读**　总能量包含基底与吸附物，计算吸附能还需要一致的参考态。一次固定种子的有限搜索无法证明全局最优或算法的普遍优劣。另有[等轮数实验](runs/extended/convergence.png)、[十帧最低结构](runs/extended/best_by_algorithm.traj)和[复现步骤](docs/validation.md)可供对照。
-
-## 切换算法和体系
+## 选择算法
 
 | 命令名 | 方法 | 命令名 | 方法 |
 | --- | --- | --- | --- |
@@ -61,32 +44,32 @@ python examples/verify_emt.py runs/compare
 | [WOA](algorithms/woa.py) | 鲸鱼优化 | [MVO](algorithms/mvo.py) | 多宇宙优化 |
 | [ABC](algorithms/abc.py) | 人工蜂群 | [ACOR](algorithms/acor.py) | 连续蚁群优化 |
 
-不带参数运行 `python main.py` 会读取 [config.yaml](config.yaml)，使用 20 个起点运行 20 轮 GA，每轮尝试一个子代，结果写入 `out/`。编辑 `slab`、`adsorb.species` 和 `placement_box` 可以更换基底、吸附元素和初始放置范围。计算器须支持所选元素。命令行参数优先于 YAML。
-
-| 目的 | 在仓库根目录执行 |
-| --- | --- |
-| 查看命令行选项或算法名 | `python main.py --help` 或 `python main.py --list-algorithms` |
-| 对照 ASE-GA 教程的 Ag₂Au₂ 单层金表面 | `python main.py --config examples/ase_tutorial.yaml` |
-| 单独运行和声搜索 | `python main.py --algorithm HS --epochs 5 --out runs/hs` |
-| 快速检查全部算法 | `python main.py --all --population 6 --epochs 2 --max-relaxations 6 --out runs/ten` |
-| 只生成并弛豫 20 个起点 | `python main.py --epochs 0 --out runs/start` |
-| 复用上一条命令的未弛豫起点 | `python main.py --initial runs/start/pop_init.traj --algorithms GA ACOR --out runs/replay` |
-
-`--initial` 读取与当前种群大小、元素顺序、基底和放置盒匹配的起点，并用当前计算器重新弛豫。它不会恢复此前的搜索历史。旧版 GA 配置与可选的 MACE 安装说明见[配置指南](docs/results.md)。
-
-## 阅读代码与测试
-
-- [main.py](main.py) 和 [settings.py](settings.py) 负责命令行、配置合并和参数检查。
-- [struct_gen.py](struct_gen.py) 处理建模、周期边界和碰撞检查，[evaluator.py](evaluator.py) 负责计算器、局部优化和收敛判断。
-- [evolution.py](evolution.py) 准备共享种群并调度[搜索策略](algorithms/)。[history.py](history.py) 记录提案、缓存与计算量，[output.py](output.py) 和 [plotting.py](plotting.py) 输出轨迹及曲线。
-
 ```bash
-python -m pip install pytest
-python -m pytest -q
-python examples/verify_emt.py runs/verified
+# 单独运行粒子群
+python main.py --algorithm PSO --epochs 5 --out runs/pso
+
+# 让三个算法共用相同的起点
+python main.py --algorithms GA HS ABC --population 6 --epochs 2 --out runs/three
+
+# 运行十种算法的对比配置
+python main.py --config examples/compare.yaml --out runs/compare
 ```
 
-最后一条命令复核仓库内的 347 帧短测轨迹。在 Python 3.12 的新环境中使用 `python -m pip install -r requirements.txt -c constraints-verified.txt` 可以安装[归档实验所用的数值库版本](constraints-verified.txt)。不同版本和硬件可能改变后续搜索轨迹。
+[对比配置](examples/compare.yaml)让十种算法共用 8 个起点，每种方法最多新增 30 次 BFGS 或运行 20 轮，先达到的条件生效。查看 `summary.csv` 中的 `best_E`、`relaxations` 和 `steps`，可以同时比较最低总能量、弛豫次数和实际迭代步数。吸附能还需要一致的参考态。
+
+命令行参数优先于 YAML。用 `python main.py --help` 查看全部选项。切换体系可参考 [Ag₂Au₂ 单层金表面示例](examples/ase_tutorial.yaml)。
+
+[算法原理和参数](docs/algorithms.md) · [结果读取、复用起点和 MACE 配置](docs/results.md)
+
+## 本地验证
+
+计算结果保存在本机。运行快速示例后，可用独立的 EMT 计算器逐帧复算能量与受力。测试套件使用临时目录，自行生成测试所需的结构。
+
+```bash
+python examples/verify_emt.py runs/quick
+python -m pip install pytest
+python -m pytest -q
+```
 
 ## 参考与许可
 

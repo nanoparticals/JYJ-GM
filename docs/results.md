@@ -15,19 +15,19 @@
 | 各算法 | `evaluations.csv` | 逐个提案的算子、状态、能量、最大力、步数、收敛标记和来源 |
 | 各算法 | `opt_XXX.traj`、`gen_XXX.traj` | 轮末种群和本轮新合格结构。无新结构时不写 gen，长计算可设 `io.save_generations: false` |
 
-用 ASE 读取单次默认运行的结果，或把路径替换为 `runs/verified/GA/best.traj`。
+运行 [README 中的快速示例](../README.md#快速开始)后，用 ASE 读取已保存的能量和力。若执行了多算法对比，可把路径替换为 `runs/compare/GA/best.traj`。
 
 ```python
 from ase.io import read
 
-best = read("out/best.traj")
+best = read("runs/quick/best.traj")
 print(best.get_potential_energy(), best.info["fmax"], best.info["converged"])
 print(best.constraints, best.info["operator"])
 ```
 
 ## 如何读汇总表
 
-[summary.csv](../runs/verified/summary.csv) 每个算法一行，表示它结束时的状态。
+`summary.csv` 中每个算法一行，表示它结束时的状态。
 
 | 字段 | 含义 |
 | --- | --- |
@@ -38,6 +38,17 @@ print(best.constraints, best.info["operator"])
 | `proposals`、`accepted`、`rejected`、`cached` | 累计提案数，以及其中新合格、被拒和复用缓存的数量 |
 | `relaxations`、`steps` | 新启动的 BFGS 次数和实际迭代总步数，不含共享起点 |
 | `converged` | 新启动的 BFGS 中达到力收敛条件的次数 |
+
+## 复用同一批起点
+
+在仓库根目录运行以下命令。第一条只准备 20 个起点，第二条让 GA 和 ACOR 共用它们。
+
+```bash
+python main.py --epochs 0 --out runs/start
+python main.py --initial runs/start/pop_init.traj --algorithms GA ACOR --epochs 2 --out runs/replay
+```
+
+`--initial` 读取未弛豫的结构，要求种群大小、元素顺序、晶胞、基底和放置盒匹配。程序会用当前计算器重新弛豫，保留输入文件。该选项只复用结构，不恢复算法的轮数、速度或随机数状态。
 
 ## 迁移旧版 GA 配置
 

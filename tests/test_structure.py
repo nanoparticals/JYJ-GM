@@ -5,8 +5,8 @@ from copy import deepcopy
 import numpy as np
 import pytest
 
-from settings import normalize_config
 from struct_gen import Surface
+from utils.settings import normalize_config
 
 
 def test_old_keys_are_migrated_without_modifying_input(cfg):

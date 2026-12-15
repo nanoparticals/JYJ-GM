@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from threadpoolctl import threadpool_limits
 
-from settings import load_config
+from utils.settings import load_config
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -6,8 +6,8 @@ from ase.calculators.singlepoint import SinglePointCalculator
 from ase_ga import get_raw_score
 
 from evaluator import Evaluator, get_calculator
-from history import SearchHistory
 from struct_gen import Surface
+from utils.history import SearchHistory
 
 
 def test_strict_convergence_and_saved_forces(cfg):

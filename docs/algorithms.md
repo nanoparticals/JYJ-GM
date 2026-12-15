@@ -23,7 +23,7 @@
 
 [Candidate](../evaluator.py) 保存三件事。脚本用 `x` 表示弛豫前的放置盒坐标，`atoms` 表示弛豫后的原子结构，`energy` 表示相应的总能量。连续优化直接搜索函数 `E(x) = BFGS(干净基底 + 解码后的吸附原子).总能量`。GA 交叉和变异使用已弛豫的父代结构。两类算法都从同一干净基底开始下一次弛豫。
 
-每个算法独立持有种群、随机数发生器和算法状态。[SearchHistory.evaluate](../history.py) 对有效提案返回一个 Candidate，对拒绝的提案返回 `None`，精确重复的有效向量直接返回缓存对象。只有实际调用 BFGS 才消耗 `max_relaxations`，包括未收敛的尝试。拒绝者不会拿到可以混进最低能量记录的虚拟分数。
+每个算法独立持有种群、随机数发生器和算法状态。[SearchHistory.evaluate](../utils/history.py) 对有效提案返回一个 Candidate，对拒绝的提案返回 `None`，精确重复的有效向量直接返回缓存对象。只有实际调用 BFGS 才消耗 `max_relaxations`，包括未收敛的尝试。拒绝者不会拿到可以混进最低能量记录的虚拟分数。
 
 ## 更新逻辑和参数
 
@@ -61,5 +61,5 @@
 
 1. 在 `algorithms/` 新建文件，继承 [Algorithm](../algorithms/base.py)，实现 `evolve(self, epoch, evaluate)`。只通过 `self.rng` 采样，避免直接修改父代的坐标数组。
 2. 对每个一维坐标提案调用 `evaluate(x, "操作名")`。收到 `None` 时保留原个体或按算法定义处理。可调用 `self.greedy(i, trial)` 做逐个低能替换，或用 `self.select_low_energy(children)` 合并筛选。
-3. 在 [ALGORITHMS](../algorithms/__init__.py) 注册名称。如果有新参数，在 [settings.py](../settings.py) 里增加默认值和校验，并更新 YAML 和测试。
+3. 在 [ALGORITHMS](../algorithms/__init__.py) 注册名称。如果有新参数，在 [settings.py](../utils/settings.py) 里增加默认值和校验，并更新 YAML 和测试。
 4. 用 [test_algorithms.py](../tests/test_algorithms.py) 验证更新逻辑，再用 [test_runs.py](../tests/test_runs.py) 检查 EMT 的实际能量、力和结构。策略内无需导入计算器、BFGS 或文件写入代码。

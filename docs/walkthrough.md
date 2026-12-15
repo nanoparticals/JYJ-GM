@@ -32,7 +32,7 @@ EMT / MACE 计算力和能量，BFGS 对自由原子做局部弛豫
 | --- | --- | --- |
 | `fcc111`、`FixAtoms` | 建立周期表面，确定哪些层不动 | [build_slab](../struct_gen.py)，用层标签生成固定掩码 |
 | `StartGenerator`、`blmin` | 生成满足组分和最近距离的随机起点 | [Surface.random_candidate](../struct_gen.py)，有次数上限，恢复元素次序 |
-| `PrepareDB`、`DataConnection` | 持久化待弛豫和已弛豫候选 | [prepare_initial](../evolution.py) 和 [output.py](../output.py)，沿用原项目的 ASE 轨迹和日志 |
+| `PrepareDB`、`DataConnection` | 持久化待弛豫和已弛豫候选 | [prepare_initial](../ga_evolution.py) 和 [output.py](../utils/output.py)，沿用原项目的 ASE 轨迹和日志 |
 | BFGS、`raw_score` | 把每个结构映射成标量 | [relax_one](../evaluator.py)，存储能量和力，同时令 `raw_score = -E` |
 | `Population` 和比较器 | 选亲本、限制种群规模、减少相似个体 | [GeneticAlgorithm](../algorithms/ga.py)，内存中低能优先去重，像原脚本一样等概率抽取两个不同亲本 |
 | 切割拼接和变异选择器 | 创造新的吸附构型 | [GeneticAlgorithm._offspring](../algorithms/ga.py)，用真正的 ASE-GA 结构算子 |
@@ -41,17 +41,21 @@ EMT / MACE 计算力和能量，BFGS 对自由原子做局部弛豫
 
 本项目没有引入教程的 SQLite 数据库、基于参与历史的亲本权重或 PBS 任务调度。`--initial` 可以复用起点，不能恢复某一轮的速度、随机数状态或整个种群历史。需要对照教程物理参数时，运行 [ase_tutorial.yaml](../examples/ase_tutorial.yaml)。
 
-## 3. 原来的五个文件怎样拆开
+## 3. 按原来的五个文件读代码
 
-| 原文件 | 保留的思路 | 拆分后的职责 |
+| 关注点 | 从哪里开始读 | 下一步 |
 | --- | --- | --- |
-| `main.py` | YAML 驱动，先初始化后演化 | [main.py](../main.py) 解析命令行，[settings.py](../settings.py) 迁移和校验配置，[evolution.py](../evolution.py) 控制流程 |
-| `struct_gen.py` | 按层固定 fcc111 表面，用三个基矢定义放置盒 | [Surface](../struct_gen.py) 统一建模、编解码、检查外部轨迹和周期碰撞 |
-| `evaluator.py` | 选择 EMT 或 MACE | [Evaluator](../evaluator.py) 还负责 BFGS、收敛判断和单点结果快照 |
-| `ga_evolution.py` | 保留切割拼接、变异与低能保留 | [ga_evolution.py](../ga_evolution.py) 留作兼容入口，策略在 [algorithms/](../algorithms/)，记录在 [history.py](../history.py)，文件和曲线分别在 [output.py](../output.py)、[plotting.py](../plotting.py) |
-| `config.yaml` | 保留原体系和计算器入口 | [config.yaml](../config.yaml) 把公共预算放在 search，单个算法的参数由各自的配置段管理 |
+| 定义体系 | [config.yaml](../config.yaml) | `slab` 定义基底，`adsorb` 和 `placement_box` 定义吸附物与放置范围，`search` 指定算法和预算 |
+| 启动任务 | [main.py](../main.py) 的 `main` | `config_from_args` 处理命令行覆盖项，[utils/settings.py](../utils/settings.py) 读取、迁移和校验配置 |
+| 生成结构 | [struct_gen.py](../struct_gen.py) 的 `Surface` | `initial_candidates` 读取或生成起点，`encode` 和 `decode` 连接结构与算法坐标 |
+| 评价能量 | [evaluator.py](../evaluator.py) 的 `Evaluator.evaluate` | `get_calculator` 选择计算器，`relax_one` 弛豫并保存能量和力 |
+| 运行演化 | [ga_evolution.py](../ga_evolution.py) 的 `run_search` | `prepare_initial` 弛豫共享起点，`run_algorithm` 逐轮调用选定的 [搜索策略](../algorithms/) |
 
-原代码有几个容易在小算例中忽略的细节。
+选中 GA 后，可从 [algorithms/ga.py](../algorithms/ga.py) 读交叉、变异与去重逻辑。十种方法共用 [历史记录](../utils/history.py)、[结果写入](../utils/output.py) 和 [绘图](../utils/plotting.py)。添加新策略时只需要实现一轮更新，详见[算法说明](algorithms.md)。
+
+如果曾在 Python 中直接导入旧版的 `evolution.run_search`，请改用 `from ga_evolution import run_search`。原始 GA 的两步接口见第 5 节。
+
+### GA 实现细节
 
 - 原脚本构造了 `InteratomicDistanceComparator`，后续只按能量截断。现在 GA 先按能量从低到高扫描，以比较器过滤近似重复者，供下一轮选亲本。全部有效结构仍可在 `all_candidates.traj` 回看。比较器按能差和同种吸附原子间距判断相似，无法唯一辨认所有吸附位点。
 - 交叉后直接变异，子代还没有 `confid`，部分 ASE 算子会读不到编号。现在先给交叉结果临时编号。无合法变异时保留交叉结果，交叉本身失败则只记一行。只有一种吸附元素时不做异种置换。
@@ -73,7 +77,7 @@ EMT / MACE 计算力和能量，BFGS 对自由原子做局部弛豫
 
 设放置盒起点为 `p₀`，矩阵 `B` 的三行是三个放置矢量。把每个吸附原子的三元组 `q` 转到实际的 Å 坐标时用 `r = p₀ + q @ B`，编码用 `q = (r - p₀) @ inv(B)`。矩阵写法同样适用于斜晶胞。初始放置在盒内，连续算法在整胞的面内方向周期回绕，其他方向反射。GA 沿用 ASE 交叉后的真实坐标。BFGS 不将吸附原子锁在初始放置盒里。
 
-重建配套 GA 最低结构的弛豫前起点，先读这次运行的实际配置。
+运行 [README 中的快速示例](../README.md#快速开始)后，读取实际配置和最终最低能量结构。用保存的提案还原它在 BFGS 弛豫前的坐标。
 
 ```python
 import json
@@ -81,15 +85,17 @@ from pathlib import Path
 from ase.io import read
 from struct_gen import Surface
 
-root = Path("runs/verified")
+root = Path("runs/quick")
 cfg = json.loads((root / "run.json").read_text(encoding="utf-8"))["config"]
-best = read(root / "GA/best.traj")
+best = read(root / "best.traj")
 before = Surface(cfg).decode(best.info["proposal"])
 print(before.positions[-4:])
 print(best.positions[-4:])
 ```
 
-## 5. 仍然可以分两步调用
+## 5. 保留原来的两步调用方式
+
+以下代码在仓库根目录执行。为保护已有数据，请使用新的输出目录。
 
 ```python
 from main import load_config
@@ -98,7 +104,11 @@ from ga_evolution import run_ga_evolution
 
 cfg = load_config()
 cfg["io"].update(outdir="runs/two_stage", pop_init_traj="runs/two_stage/pop_init.traj")
+
+# 第一步，建模并保存未弛豫的种群。
 slab = generate_initial_population(cfg)
+
+# 第二步，读取初始结构，弛豫并运行 GA。
 result = run_ga_evolution(cfg)
 ```
 

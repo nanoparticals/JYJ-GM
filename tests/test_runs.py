@@ -12,8 +12,7 @@ from ase.io import read
 from ase_ga import get_raw_score
 
 from algorithms import ALGORITHMS
-from evolution import run_search
-from ga_evolution import run_ga_evolution
+from ga_evolution import run_ga_evolution, run_search
 from main import main
 from struct_gen import generate_initial_population
 
