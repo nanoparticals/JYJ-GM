@@ -5,7 +5,9 @@
 
 用 ASE 在金属表面搜索低能吸附构型。默认算例把两个 Au 原子和两个 Pt 原子放在 Au(111) 上，固定底层，用和声搜索（HS）提出新位置，再用 EMT 和 BFGS 弛豫。普通 CPU 即可运行。
 
-**十种算法共用一套接口。** HS 使用 [HASGO 的 DevHS](src/algorithms/hasgo/)，其余九种沿用 [HASGO 的加载方式](https://github.com/Fil-end/HASGO/blob/5ba3522dd0f90725a2b005188e21721b6360f0e4/hasgo/main.py#L39-L85)，直接调用 MEALPY。完整列表见[算法与参数](docs/algorithms.md)。
+**[算法框架手册](docs/framework.md)** · [十种算法与参数](docs/algorithms.md) · [单算法配置](examples/configs/) · [十算法对比配置](examples/compare.yaml)
+
+十种算法共用一套接口。HS 使用 [HASGO 的 DevHS](src/algorithms/hasgo/)，其余九种沿用 [HASGO 的加载方式](https://github.com/Fil-end/HASGO/blob/5ba3522dd0f90725a2b005188e21721b6360f0e4/hasgo/main.py#L39-L85)，直接调用 MEALPY。
 
 ## 1. 安装
 
@@ -52,6 +54,9 @@ python examples/verify_emt.py runs/quick
 # 查看十种算法的简称和实际调用的类
 python main.py --list-algorithms
 
+# 用独立配置运行粒子群，结果写入 runs/pso-single/
+python main.py --config examples/configs/PSO.yaml
+
 # 复用快速示例的起点，分别运行 GA 和 PSO
 python main.py --algorithms GA PSO --initial runs/quick/initial.traj --epochs 2 --out runs/pair
 
@@ -60,6 +65,8 @@ python main.py --config examples/compare.yaml
 ```
 
 可选 `HS`、`BBO`、`GA`、`GWO`、`WOA`、`IGWO`、`PSO`、`MVO`、`ABC`、`ACOR`。用 `--all` 运行全部算法。
+
+[config.yaml](config.yaml) 中的 `search.algorithms` 选择算法，`parameters` 列出十种方法的参数。[examples/configs/](examples/configs/) 按算法简称提供独立 YAML，修改其中的参数即可单独调试。
 
 各算法共享同一批起点。在 `runs/compare/summary.csv` 中，按 `best_eV` 比较能量，按 `relaxations` 和 `steps` 对比新增弛豫次数和 BFGS 总步数。
 
