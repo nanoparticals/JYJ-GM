@@ -1,13 +1,10 @@
-# 在项目根目录执行 python -m pip install -r requirements.txt
-# 结构建模、EMT 和 GA 算子。使用 MACE 时另装 PyTorch 和 mace-torch。
+# Python 3.12 环境中的算法与数值计算库
+mealpy==3.0.3
+numpy==1.26.0
+
+# 建模、初始种群、局部弛豫与结果绘图
 ase>=3.25,<4
 ase-ga>=1.0.3,<2
-
-# 数值运算、周期镜像匹配与 BLAS 线程控制
-numpy>=1.24,<3
-scipy>=1.10,<2
 threadpoolctl>=3.1,<4
-
-# YAML 配置与收敛曲线
 PyYAML>=6,<7
 matplotlib>=3.7,<4
