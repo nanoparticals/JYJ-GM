@@ -1,0 +1,12 @@
+# 灰狼优化（OriginalGWO）
+# python main.py --config examples/configs/GWO.yaml
+search:
+  algorithms: [GWO]
+  population: 10
+  epochs: 20
+  seed: 12345
+  max_relaxations: 30
+parameters:
+  GWO: {}
+output:
+  directory: runs/gwo-single

@@ -1,0 +1,12 @@
+# 综合学习粒子群（CL_PSO）
+# python main.py --config examples/configs/PSO.yaml
+search:
+  algorithms: [PSO]
+  population: 10
+  epochs: 20
+  seed: 12345
+  max_relaxations: 30
+parameters:
+  PSO: {c_local: 1.2, w_min: 0.4, w_max: 0.9, max_flag: 7}
+output:
+  directory: runs/pso-single

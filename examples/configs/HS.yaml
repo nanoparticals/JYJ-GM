@@ -1,0 +1,12 @@
+# 和声搜索（DevHS）
+# python main.py --config examples/configs/HS.yaml
+search:
+  algorithms: [HS]
+  population: 10
+  epochs: 20
+  seed: 12345
+  max_relaxations: 30
+parameters:
+  HS: {c_r: 0.95, pa_r: 0.05, fw_para: 0.05, fw_damp: 0.999}
+output:
+  directory: runs/hs-single

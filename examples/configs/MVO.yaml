@@ -1,0 +1,12 @@
+# 多元宇宙优化（OriginalMVO）
+# python main.py --config examples/configs/MVO.yaml
+search:
+  algorithms: [MVO]
+  population: 10
+  epochs: 20
+  seed: 12345
+  max_relaxations: 30
+parameters:
+  MVO: {wep_min: 0.2, wep_max: 1.0}
+output:
+  directory: runs/mvo-single

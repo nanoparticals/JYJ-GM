@@ -1,0 +1,12 @@
+# 人工蜂群（OriginalABC）
+# python main.py --config examples/configs/ABC.yaml
+search:
+  algorithms: [ABC]
+  population: 10
+  epochs: 20
+  seed: 12345
+  max_relaxations: 30
+parameters:
+  ABC: {n_limits: 25}
+output:
+  directory: runs/abc-single

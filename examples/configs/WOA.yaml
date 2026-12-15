@@ -1,0 +1,12 @@
+# 鲸鱼优化（OriginalWOA）
+# python main.py --config examples/configs/WOA.yaml
+search:
+  algorithms: [WOA]
+  population: 10
+  epochs: 20
+  seed: 12345
+  max_relaxations: 30
+parameters:
+  WOA: {}
+output:
+  directory: runs/woa-single

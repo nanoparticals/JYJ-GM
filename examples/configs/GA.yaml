@@ -1,0 +1,12 @@
+# 遗传算法（BaseGA）
+# python main.py --config examples/configs/GA.yaml
+search:
+  algorithms: [GA]
+  population: 10
+  epochs: 20
+  seed: 12345
+  max_relaxations: 30
+parameters:
+  GA: {pc: 0.95, pm: 0.025}
+output:
+  directory: runs/ga-single

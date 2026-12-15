@@ -1,0 +1,12 @@
+# 生物地理学优化（DevBBO）
+# python main.py --config examples/configs/BBO.yaml
+search:
+  algorithms: [BBO]
+  population: 10
+  epochs: 20
+  seed: 12345
+  max_relaxations: 30
+parameters:
+  BBO: {p_m: 0.01, n_elites: 2}
+output:
+  directory: runs/bbo-single

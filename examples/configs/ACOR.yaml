@@ -1,0 +1,12 @@
+# 连续域蚁群优化（OriginalACOR）
+# python main.py --config examples/configs/ACOR.yaml
+search:
+  algorithms: [ACOR]
+  population: 10
+  epochs: 20
+  seed: 12345
+  max_relaxations: 30
+parameters:
+  ACOR: {sample_count: 25, intent_factor: 0.5, zeta: 1.0}
+output:
+  directory: runs/acor-single
