@@ -1,0 +1,8 @@
+# 在项目根目录运行 python main.py --config examples/nep.yaml
+# 其余设置继承 config.yaml。替换模型时，确认它覆盖基底和所有吸附元素。
+calculator:
+  name: "nep"
+  model_path: "models/nep.txt"
+
+output:
+  directory: runs/nep

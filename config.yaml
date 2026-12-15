@@ -45,10 +45,10 @@ relax:
   steps: 500                   # 单次 BFGS 的步数预算
 
 calculator:
-  name: emt                    # 使用本地模型时填 mace
-  model_path: null
-  device: cpu
-  dtype: float64
+  name: emt                    # 可选 emt、nep、mace
+  model_path: "models/nep.txt" # NEP 或 MACE 的本地模型路径，EMT 忽略此项
+  device: cpu                  # MACE 的计算设备
+  dtype: float64               # MACE 的数值精度
 
 output:
   directory: runs/search

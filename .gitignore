@@ -15,6 +15,8 @@ __pycache__/
 /dist/
 
 # 模型与压缩包
+/models/
+nep.txt
 *.model
 *.pt
 *.pth
